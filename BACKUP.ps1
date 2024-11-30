@@ -1,3 +1,4 @@
+#NEWB
 do {
     # Display the main menu
     Clear-Host
