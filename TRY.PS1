@@ -1,8 +1,7 @@
-# KALELLE-SELECTIVE-BACKUP
 do {
     # Display the main menu
     Clear-Host
-    Write-Host "Advanced Backup Solution"
+    Write-Host "--Advanced Backup Solution--"
     Write-Host "1. Create Backup"
     Write-Host "2. Restore Backup"
     Write-Host "3. Schedule Backup"
@@ -10,62 +9,95 @@ do {
     Write-Host "5. Exit"
 
     # Get the user's choice
-    $choice = Read-Host "Enter your choice"
+    $choice = [int](Read-Host "Enter your choice (1-5) =>")
 
     # Process the user's choice
     switch ($choice) {
         1 {
-            # Create Backup
-            $SourcePath = "C:\Users\kal\OneDrive\Documents\HTML"
-            $BackupPath = "C:\Users\kal\OneDrive\Documents\BackUp Folder"
+            do {
+                Clear-Host
+                Write-Host "-- Back Up Menu --"
+                Write-Host "1. Full Back Up"
+                Write-Host "2. Regular Back Up"
+                Write-Host "3. Selective Back Up"
+                Write-Host "4. Back to Main Menu"
 
-            # Ensure the destination folder exists
-            if (!(Test-Path -Path $BackupPath)){
-                New-Item -ItemType Directory -Path $BackupPath | Out-Null
-            }
+                $choice1 = [int](Read-Host "Enter your choice (1-4) =>")
 
-            # File selection criteria
-            $DaysAgo = 7
-            $FileFilter = "*.txt"
-            $CutoffDate = (Get-Date).AddDays(-$DaysAgo)
+                switch ($choice1) {
+                    1 {
+                        Write-Host "Performing Full Back Up..."
+                        # Add logic for full backup here
+                    }
 
-            # Get files that match the criteria
-            $FilesToBackup = Get-ChildItem -Path $SourcePath -Recurse -Filter $FileFilter | 
-                Where-Object { $_.LastWriteTime -ge $CutoffDate }
+                    2 {
+                        Write-Host "Performing Regular Back Up..."
+                        # Add logic for regular backup here
+                    }
 
-            foreach ($File in $FilesToBackup) {
-                # Preserve the folder structure
-                $RelativePath = $File.DirectoryName.Substring($SourcePath.Length).TrimStart("\")
-                $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+                    3 {
+                        $FileFilter = Read-Host "Enter the file type you want to filter (e.g., *.txt, *.docx, *.csv)"
+                        
+                        # Default paths
+                        $SourcePath = "C:\Users\kal\OneDrive\Documents\HTML"
+                        $BackupPath = "C:\Users\kal\OneDrive\Documents\BackUp Folder"
 
-                # Ensure the sub-directory exists in the backup folder
-                if (!(Test-Path -Path $Destination)) {
-                    New-Item -ItemType Directory -Path $Destination | Out-Null
+                        # Create backup directory if it doesn't exist
+                        if (!(Test-Path -Path $BackupPath)) {
+                            New-Item -ItemType Directory -Path $BackupPath | Out-Null
+                        }
+
+                        # File selection criteria
+                        $DaysAgo = 7
+                        $CutoffDate = (Get-Date).AddDays(-$DaysAgo)
+
+                        # Select files to backup
+                        $FilesToBackup = Get-ChildItem -Path $SourcePath -Recurse -Filter $FileFilter |
+                            Where-Object { $_.LastWriteTime -ge $CutoffDate }
+
+                        if ($FilesToBackup.Count -eq 0) {
+                            Write-Host "No files found to back up within the specified criteria."
+                        } else {
+                            foreach ($File in $FilesToBackup) {
+                                # Preserve the folder structure
+                                $RelativePath = $File.DirectoryName.Substring($SourcePath.Length).TrimStart("\")
+                                $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+
+                                # Ensure the sub-directory exists in the backup folder
+                                if (!(Test-Path -Path $Destination)) {
+                                    New-Item -ItemType Directory -Path $Destination | Out-Null
+                                }
+
+                                # Copy the file
+                                Copy-Item -Path $File.FullName -Destination $Destination -Force
+                                Write-Host "Backed up: $($File.FullName) to $Destination"
+                            }
+                            Write-Host "Files have been backed up in your back up folder!"
+                        }
+                    }
+
+                    4 {
+                        Write-Host "Returning to Main Menu..."
+                    }
+
+                    default {
+                        Write-Host "Invalid choice. Please try again."
+                    }
                 }
-
-                # Copy the file
-                Copy-Item -Path $File.FullName -Destination $Destination -Force
-                Write-Host "Backed up: $($File.FullName) to $Destination"
-            }
-
-            Write-Host "Selective Backup completed!"
-            Read-Host "Press Enter to return to the main menu"
+            } while ($choice1 -ne 4)
         }
 
         2 {
-            # Placeholder for restoring backup
             Write-Host "Restoring Backup..."
             Read-Host "Press Enter to return to the main menu"
         }
 
         3 {
-            # Placeholder for scheduling backup
             Write-Host "Setting up Scheduled Backup..."
             Read-Host "Press Enter to return to the main menu"
         }
 
         4 {
-            # Placeholder for viewing logs
             Write-Host "Displaying Logs..."
             Read-Host "Press Enter to return to the main menu"
         }
