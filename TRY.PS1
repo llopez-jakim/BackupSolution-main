@@ -39,7 +39,8 @@ do {
                         $SourcePath = Read-Host "Enter the source path to back up files from (e.g., C:\Users\YourName\Documents)"
                         $BackupPath = Read-Host "Enter the backup destination path (e.g., D:\BackupFolder)"
                         $FileFilter = Read-Host "Enter the file type you want to filter (e.g., *.txt, *.docx, *.csv)"
-                        
+                        $DaysAgo = [int](Read-Host "Enter the number of days for filtering files")
+
                         # Ensure the source and backup paths are valid
                         if (!(Test-Path -Path $SourcePath)) {
                             Write-Host "The source path does not exist. Please try again."
@@ -52,7 +53,6 @@ do {
                         }
 
                         # File selection criteria
-                        $DaysAgo = 7
                         $CutoffDate = (Get-Date).AddDays(-$DaysAgo)
 
                         # Select files to backup
@@ -76,7 +76,7 @@ do {
                                 Copy-Item -Path $File.FullName -Destination $Destination -Force
                                 Write-Host "Backed up: $($File.FullName) to $Destination"
                             }
-                            Write-Host "Files have been backed up in your back up folder!"
+                            Write-Host "Files have been backed up in your backup folder!"
                         }
                     }
 
