@@ -36,15 +36,19 @@ do {
                     }
 
                     3 {
+                        $SourcePath = Read-Host "Enter the source path to back up files from (e.g., C:\Users\YourName\Documents)"
+                        $BackupPath = Read-Host "Enter the backup destination path (e.g., D:\BackupFolder)"
                         $FileFilter = Read-Host "Enter the file type you want to filter (e.g., *.txt, *.docx, *.csv)"
                         
-                        # Default paths
-                        $SourcePath = "C:\Users\kal\OneDrive\Documents\HTML"
-                        $BackupPath = "C:\Users\kal\OneDrive\Documents\BackUp Folder"
-
-                        # Create backup directory if it doesn't exist
+                        # Ensure the source and backup paths are valid
+                        if (!(Test-Path -Path $SourcePath)) {
+                            Write-Host "The source path does not exist. Please try again."
+                            break
+                        }
+                        
                         if (!(Test-Path -Path $BackupPath)) {
                             New-Item -ItemType Directory -Path $BackupPath | Out-Null
+                            Write-Host "Created backup folder at: $BackupPath"
                         }
 
                         # File selection criteria
