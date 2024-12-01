@@ -44,9 +44,9 @@ do {
                         # Ensure the source and backup paths are valid
                         if (!(Test-Path -Path $SourcePath)) {
                             Write-Host "The source path does not exist. Please try again."
-                            break
+                            continue  # This keeps the user in the "Selective Back Up" menu
                         }
-                        
+
                         if (!(Test-Path -Path $BackupPath)) {
                             New-Item -ItemType Directory -Path $BackupPath | Out-Null
                             Write-Host "Created backup folder at: $BackupPath"
