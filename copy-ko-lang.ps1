@@ -1,3 +1,5 @@
+# File Mode (Full, Incremental, and Differential type of Backup applied)
+
 function PerformFileBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
