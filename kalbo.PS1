@@ -1,15 +1,12 @@
-# File Backup Function
-#minminu
-function PerformFileBackup {
+# Full System Backup Function
+function PerformOSBackup {
     param (
-        [string]$BackupType = "Full",  # Default to "Full" backup type
-        [string]$SourcePath,           # Source directory path
         [string]$BackupPath            # Destination backup path
     )
 
-    # Validate input paths
-    if (-not $SourcePath -or -not $BackupPath) {
-        Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
+    # Validate input path
+    if (-not $BackupPath) {
+        Write-Host "Backup path must be specified." -ForegroundColor Red
         return
     }
 
@@ -19,59 +16,27 @@ function PerformFileBackup {
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
-    # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
+    # Log file for OS backup
+    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "OS_Backup_Log.json"
     $LastBackupTime = $null
 
-    # Load the last backup time based on the log file
+    # Load the last backup time from log file if available
     if (Test-Path $BackupLogFile) {
         $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        Write-Host "Last OS backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
     }
 
-    # Determine files and folders to back up
-    if ($BackupType -eq "Full") {
-        Write-Host "Performing a Full backup..." -ForegroundColor Green
-        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
-    } elseif ($BackupType -eq "Incremental") {
-        if ($LastBackupTime) {
-            Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
-            }
+    # Perform the OS backup (typically the entire system drive C:\)
+    $SourcePath = "C:\"  # Assuming we're backing up the C:\ drive (can be customized)
+    Write-Host "Performing a Full OS backup..." -ForegroundColor Green
 
-            if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
-                Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
-                return
-            } else {
-                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
-            }
-        } else {
-            Write-Host "No previous Incremental backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
-        }
-    } elseif ($BackupType -eq "Differential") {
-        if ($LastBackupTime) {
-            Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
-            }
-
-            if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
-                Write-Host "No files or folders modified or created since the last Differential backup. Skipping backup." -ForegroundColor Cyan
-                return
-            } else {
-                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
-            }
-        } else {
-            Write-Host "No previous Differential backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
-        }
-    }
-
-    # Perform the backup
+    # Create an array to store backed up files and folders
     $ItemsBackedUp = @()
+
+    # Get all items from the system drive
+    $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+
     foreach ($Item in $ItemsToBackup) {
         $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
         $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
@@ -92,16 +57,19 @@ function PerformFileBackup {
         }
     }
 
-    # Update the log file for the current backup type
+    # Update the log file for the OS backup
     $NewBackupLog = @{
-        "BackupType"     = $BackupType
+        "BackupType"     = "Full OS"
         "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
         "ItemsBackedUp"  = $ItemsBackedUp
     }
 
     $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
 
-    Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
+    Write-Host "Full OS Backup completed successfully." -ForegroundColor Green
+    Write-Host "Backup Type: Full OS"
+    Write-Host "Last Backup Time: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+    Write-Host "Items Backed Up: $($ItemsBackedUp.Count) files and $(($ItemsBackedUp | Where-Object { $_ -like '*\' }).Count) folders"
 }
 
 # Main Menu
@@ -135,6 +103,7 @@ do {
             Write-Host "2. Incremental Backup"
             Write-Host "3. Differential Backup"
             Write-Host "4. Back to Main Menu"
+            Write-Host "_____________________________"
             $subChoice = [int](Read-Host "Select an option (1-4)")
 
             switch ($subChoice) {
@@ -171,6 +140,7 @@ do {
             Write-Host "2. Incremental Backup"
             Write-Host "3. Differential Backup"
             Write-Host "4. Back to Main Menu"
+            Write-Host "_____________________________"
             $subChoice = [int](Read-Host "Select an option (1-4)")
 
             switch ($subChoice) {
@@ -198,22 +168,16 @@ do {
             Clear-Host
             Write-Host "--[OS BACKUP SCRIPT MENU]--"
             Write-Host "1. Full Backup"
-            Write-Host "2. Incremental Backup"
-            Write-Host "3. Differential Backup"
-            Write-Host "4. Back to Main Menu"
-            $subChoice = [int](Read-Host "Select an option (1-4)")
+            Write-Host "2. Back to Main Menu"
+            Write-Host "___________________________"
+            $subChoice = [int](Read-Host "Select an option (1-2)")
 
             switch ($subChoice) {
                 1 {
-                    Write-Host "OS Full Backup"
+                    $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
+                    PerformOSBackup -BackupPath $backupPath
                 }
-                2 {
-                    Write-Host "Incremental OS backup"
-                }
-                3 {
-                    Write-Host "Differential OS backup"
-                }
-                4 { continue }
+                2 { continue }
                 default {
                     Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
                 }
@@ -226,6 +190,7 @@ do {
         }
         4 {
             Write-Host "Exiting backup script. Goodbye!" -ForegroundColor Green
+            $continue = "n"
         }
         default {
             Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
@@ -233,4 +198,3 @@ do {
     }
 
 } while ($continue -eq "y")
-
