@@ -178,69 +178,55 @@ function PerformOSBackup {
     Write-Host "Items Backed Up: $($ItemsBackedUp.Count) files and $(($ItemsBackedUp | Where-Object { $_ -like '*\' }).Count) folders"
 }
 
-# File Restoration Function
-    function PerformFileRestoration {
-        param (
-            [string]$BackupPath,           # Path to the backup directory
-            [string]$RestorePath           # Destination directory to restore files to
-        )
+function PerformFileRestoration {
+    param (
+        [string]$BackupPath,           # Path to the backup directory
+        [string]$RestorePath           # Destination directory to restore files to
+    )
 
-        # Validate input paths
-        if (-not $BackupPath -or -not $RestorePath) {
-            Write-Host "Both backup and restore paths must be specified." -ForegroundColor Red
-            return
-        }
+    # Validate input paths
+    if (-not $BackupPath -or -not $RestorePath) {
+        Write-Host "Both backup and restore paths must be specified." -ForegroundColor Red
+        return
+    }
 
-        # Ensure restore directory exists
-        if (-not (Test-Path $RestorePath)) {
-            Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
-            New-Item -ItemType Directory -Path $RestorePath -Force
-        }
+    # Ensure restore directory exists
+    if (-not (Test-Path $RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path $RestorePath -Force
+    }
 
-        # Get the list of backup files (assuming backup files are under BackupPath)
-        $BackupFiles = Get-ChildItem -Path $BackupPath -Recurse -Force
-        foreach ($File in $BackupFiles) {
-            $RelativePath = $File.FullName.Substring($BackupPath.Length).TrimStart("\")
-            $Destination = Join-Path -Path $RestorePath -ChildPath $RelativePath
+    # Ask the user if they want to restore to the original source path or a different location
+    $restoreToOriginal = Read-Host "Do you want to restore files to the original source path? (y/n)"
+    if ($restoreToOriginal.ToLower() -eq "y") {
+        $RestorePath = $BackupPath  # Set restore path to the original backup source
+    }
 
-            if ($File.PSIsContainer) {
-                # Create directory in the restore path
-                if (-not (Test-Path $Destination)) {
-                    New-Item -ItemType Directory -Path $Destination -Force
-                    Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
-                }
-            } else {
-                # Restore the file
-                try {
-                    Copy-Item -Path $File.FullName -Destination $Destination -Force
-                    Write-Host "Successfully restored file: $($File.Name)" -ForegroundColor Green
-                } catch {
-                    Write-Host "Failed to restore $($File.Name): $_" -ForegroundColor Red
-                }
+    # Get the list of backup files (assuming backup files are under BackupPath)
+    $BackupFiles = Get-ChildItem -Path $BackupPath -Recurse -Force
+    foreach ($File in $BackupFiles) {
+        $RelativePath = $File.FullName.Substring($BackupPath.Length).TrimStart("\")
+        $Destination = Join-Path -Path $RestorePath -ChildPath $RelativePath
+
+        if ($File.PSIsContainer) {
+            # Create directory in the restore path
+            if (-not (Test-Path $Destination)) {
+                New-Item -ItemType Directory -Path $Destination -Force
+                Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+            }
+        } else {
+            # Restore the file
+            try {
+                Copy-Item -Path $File.FullName -Destination $Destination -Force
+                Write-Host "Successfully restored file: $($File.Name)" -ForegroundColor Green
+            } catch {
+                Write-Host "Failed to restore $($File.Name): $_" -ForegroundColor Red
             }
         }
-
-        Write-Host "File restoration completed successfully." -ForegroundColor Green
     }
 
-    # OS/System Restoration Function
-    function PerformOSRestoration {
-        param (
-            [string]$BackupPath            # Path to the OS backup
-        )
-
-        # Validate input path
-        if (-not $BackupPath) {
-            Write-Host "Backup path must be specified." -ForegroundColor Red
-            return
-        }
-
-        # Assuming the OS backup is a complete disk or system image
-        Write-Host "Restoring OS from backup..." -ForegroundColor Green
-        # For this example, a manual restoration would be required since full OS image restoration typically involves using specialized tools like disk-imaging software
-        Write-Host "Please use appropriate software to restore the OS from $BackupPath." -ForegroundColor Yellow
-        Write-Host "OS restoration completed (requires external tools)." -ForegroundColor Green
-    }
+    Write-Host "File restoration completed successfully." -ForegroundColor Green
+}
 
 # Disk Restoration Function
 function PerformDiskRestoration {
@@ -324,7 +310,8 @@ do {
                             }
                         }
 
-                        # Ask if the user wants to perform another file backup
+                        # Ask if the user wants to perform another file backup1
+                        
                         $continue = Read-Host "Do you want to perform another file backup? (y/n)"
                         $continue = $continue.ToLower()
                         if ($continue -ne 'y') { continue }
