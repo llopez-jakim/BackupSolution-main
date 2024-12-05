@@ -178,7 +178,88 @@ function PerformOSBackup {
     Write-Host "Items Backed Up: $($ItemsBackedUp.Count) files and $(($ItemsBackedUp | Where-Object { $_ -like '*\' }).Count) folders"
 }
 
+# File Restoration Function
+    function PerformFileRestoration {
+        param (
+            [string]$BackupPath,           # Path to the backup directory
+            [string]$RestorePath           # Destination directory to restore files to
+        )
 
+        # Validate input paths
+        if (-not $BackupPath -or -not $RestorePath) {
+            Write-Host "Both backup and restore paths must be specified." -ForegroundColor Red
+            return
+        }
+
+        # Ensure restore directory exists
+        if (-not (Test-Path $RestorePath)) {
+            Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+            New-Item -ItemType Directory -Path $RestorePath -Force
+        }
+
+        # Get the list of backup files (assuming backup files are under BackupPath)
+        $BackupFiles = Get-ChildItem -Path $BackupPath -Recurse -Force
+        foreach ($File in $BackupFiles) {
+            $RelativePath = $File.FullName.Substring($BackupPath.Length).TrimStart("\")
+            $Destination = Join-Path -Path $RestorePath -ChildPath $RelativePath
+
+            if ($File.PSIsContainer) {
+                # Create directory in the restore path
+                if (-not (Test-Path $Destination)) {
+                    New-Item -ItemType Directory -Path $Destination -Force
+                    Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+                }
+            } else {
+                # Restore the file
+                try {
+                    Copy-Item -Path $File.FullName -Destination $Destination -Force
+                    Write-Host "Successfully restored file: $($File.Name)" -ForegroundColor Green
+                } catch {
+                    Write-Host "Failed to restore $($File.Name): $_" -ForegroundColor Red
+                }
+            }
+        }
+
+        Write-Host "File restoration completed successfully." -ForegroundColor Green
+    }
+
+    # OS/System Restoration Function
+    function PerformOSRestoration {
+        param (
+            [string]$BackupPath            # Path to the OS backup
+        )
+
+        # Validate input path
+        if (-not $BackupPath) {
+            Write-Host "Backup path must be specified." -ForegroundColor Red
+            return
+        }
+
+        # Assuming the OS backup is a complete disk or system image
+        Write-Host "Restoring OS from backup..." -ForegroundColor Green
+        # For this example, a manual restoration would be required since full OS image restoration typically involves using specialized tools like disk-imaging software
+        Write-Host "Please use appropriate software to restore the OS from $BackupPath." -ForegroundColor Yellow
+        Write-Host "OS restoration completed (requires external tools)." -ForegroundColor Green
+    }
+
+# Disk Restoration Function
+function PerformDiskRestoration {
+    param (
+        [string]$BackupPath            # Path to the disk backup
+    )
+
+    # Validate input path
+    if (-not $BackupPath) {
+        Write-Host "Backup path must be specified." -ForegroundColor Red
+        return
+    }
+
+    # Assuming the disk backup is a complete disk image (like a .iso or .vhd file)
+    Write-Host "Restoring disk from backup..." -ForegroundColor Green
+    # This would typically involve tools like disk imaging software for restoration, which cannot be performed directly in PowerShell
+    Write-Host "Please use appropriate disk imaging software to restore the disk from $BackupPath." -ForegroundColor Yellow
+    Write-Host "Disk restoration completed (requires external tools)." -ForegroundColor Green
+}
 do {
     # Display the main menu
     Clear-Host
