@@ -1,3 +1,184 @@
+# File Backup Function
+#minminu
+function PerformFileBackup {
+    param (
+        [string]$BackupType = "Full",  # Default to "Full" backup type
+        [string]$SourcePath,           # Source directory path
+        [string]$BackupPath            # Destination backup path
+    )
+
+    # Validate input paths
+    if (-not $SourcePath -or -not $BackupPath) {
+        Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
+        return
+    }
+
+    # Ensure backup directory exists
+    if (-not (Test-Path $BackupPath)) {
+        Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path $BackupPath -Force
+    }
+
+    # Determine the log file path based on the backup type
+    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
+    $LastBackupTime = $null
+
+    # Load the last backup time based on the log file
+    if (Test-Path $BackupLogFile) {
+        $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+        $LastBackupTime = [datetime]$BackupLog.LastBackupTime
+        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+    }
+
+    # Determine files and folders to back up
+    if ($BackupType -eq "Full") {
+        Write-Host "Performing a Full backup..." -ForegroundColor Green
+        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+    } elseif ($BackupType -eq "Incremental") {
+        if ($LastBackupTime) {
+            Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
+                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+            }
+
+            if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
+                Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
+                return
+            } else {
+                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "No previous Incremental backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+        }
+    } elseif ($BackupType -eq "Differential") {
+        if ($LastBackupTime) {
+            Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
+                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+            }
+
+            if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
+                Write-Host "No files or folders modified or created since the last Differential backup. Skipping backup." -ForegroundColor Cyan
+                return
+            } else {
+                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+            }
+        } else {
+            Write-Host "No previous Differential backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+        }
+    }
+
+    # Perform the backup
+    $ItemsBackedUp = @()
+    foreach ($Item in $ItemsToBackup) {
+        $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
+        $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+
+        if ($Item.PSIsContainer) {
+            if (-not (Test-Path $Destination)) {
+                New-Item -ItemType Directory -Path $Destination -Force
+                Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+            }
+        } else {
+            try {
+                Copy-Item -Path $Item.FullName -Destination $Destination -Force
+                Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
+                $ItemsBackedUp += $RelativePath
+            } catch {
+                Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
+            }
+        }
+    }
+
+    # Update the log file for the current backup type
+    $NewBackupLog = @{
+        "BackupType"     = $BackupType
+        "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        "ItemsBackedUp"  = $ItemsBackedUp
+    }
+
+    $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
+
+    Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
+}
+
+# Full System Backup Function
+function PerformOSBackup {
+    param (
+        [string]$BackupPath            # Destination backup path
+    )
+
+    # Validate input path
+    if (-not $BackupPath) {
+        Write-Host "Backup path must be specified." -ForegroundColor Red
+        return
+    }
+
+    # Ensure backup directory exists
+    if (-not (Test-Path $BackupPath)) {
+        Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path $BackupPath -Force
+    }
+
+    # Log file for OS backup
+    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "OS_Backup_Log.json"
+    $LastBackupTime = $null
+
+    # Load the last backup time from log file if available
+    if (Test-Path $BackupLogFile) {
+        $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+        $LastBackupTime = [datetime]$BackupLog.LastBackupTime
+        Write-Host "Last OS backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+    }
+
+    # Perform the OS backup (typically the entire system drive C:\)
+    $SourcePath = "C:\"  # Assuming we're backing up the C:\ drive (can be customized)
+    Write-Host "Performing a Full OS backup..." -ForegroundColor Green
+
+    # Create an array to store backed up files and folders
+    $ItemsBackedUp = @()
+
+    # Get all items from the system drive
+    $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+
+    foreach ($Item in $ItemsToBackup) {
+        $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
+        $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+
+        if ($Item.PSIsContainer) {
+            if (-not (Test-Path $Destination)) {
+                New-Item -ItemType Directory -Path $Destination -Force
+                Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+            }
+        } else {
+            try {
+                Copy-Item -Path $Item.FullName -Destination $Destination -Force
+                Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
+                $ItemsBackedUp += $RelativePath
+            } catch {
+                Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
+            }
+        }
+    }
+
+    # Update the log file for the OS backup
+    $NewBackupLog = @{
+        "BackupType"     = "Full OS"
+        "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
+        "ItemsBackedUp"  = $ItemsBackedUp
+    }
+
+    $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
+
+    Write-Host "Full OS Backup completed successfully." -ForegroundColor Green
+    Write-Host "Backup Type: Full OS"
+    Write-Host "Last Backup Time: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
+    Write-Host "Items Backed Up: $($ItemsBackedUp.Count) files and $(($ItemsBackedUp | Where-Object { $_ -like '*\' }).Count) folders"
+}
+
+
 do {
     # Display the main menu
     Clear-Host
@@ -14,81 +195,123 @@ do {
     # Process the user's choice
     switch ($choice) {
         1 {
+            # Backup Script Menu Logic
             do {
+                # Main Menu for backup type selection
                 Clear-Host
-                Write-Host "-- Back Up Menu --"
-                Write-Host "1. Full Back Up"
-                Write-Host "2. Regular Back Up"
-                Write-Host "3. Selective Back Up"
+                Write-Host "----------------------------------------"
+                Write-Host "Backup Script Main Menu"
+                Write-Host "----------------------------------------"
+                Write-Host "1. File Backup"
+                Write-Host "2. Disk Backup"
+                Write-Host "3. OS Backup"
                 Write-Host "4. Back to Main Menu"
+                Write-Host "----------------------------------------"
 
-                $choice1 = [int](Read-Host "Enter your choice (1-4) =>")
+                # Get User choice
+                $subChoice = [int](Read-Host "Select an option (1-4)")
 
-                switch ($choice1) {
+                switch ($subChoice) {
                     1 {
-                        Write-Host "Performing Full Back Up..."
-                        # Add logic for full backup here
-                    }
+                        Clear-Host
+                        Write-Host "--[FILE BACKUP SCRIPT MENU]--"
+                        Write-Host "1. Full Backup"
+                        Write-Host "2. Incremental Backup"
+                        Write-Host "3. Differential Backup"
+                        Write-Host "4. Back to Main Menu"
+                        $fileBackupChoice = [int](Read-Host "Select an option (1-4)")
 
-                    2 {
-                        Write-Host "Performing Regular Back Up..."
-                        # Add logic for regular backup here
-                    }
-
-                    3 {
-                        $SourcePath = Read-Host "Enter the source path to back up files from (e.g., C:\Users\YourName\Documents)"
-                        $BackupPath = Read-Host "Enter the backup destination path (e.g., D:\BackupFolder)"
-                        $FileFilter = Read-Host "Enter the file type you want to filter (e.g., *.txt, *.docx, *.csv)"
-                        $DaysAgo = [int](Read-Host "Enter the number of days for filtering files")
-
-                        # Ensure the source and backup paths are valid
-                        if (!(Test-Path -Path $SourcePath)) {
-                            Write-Host "The source path does not exist. Please try again."
-                            continue  # This keeps the user in the "Selective Back Up" menu
-                        }
-
-                        if (!(Test-Path -Path $BackupPath)) {
-                            New-Item -ItemType Directory -Path $BackupPath | Out-Null
-                            Write-Host "Created backup folder at: $BackupPath"
-                        }
-
-                        # File selection criteria
-                        $CutoffDate = (Get-Date).AddDays(-$DaysAgo)
-
-                        # Select files to backup
-                        $FilesToBackup = Get-ChildItem -Path $SourcePath -Recurse -Filter $FileFilter |
-                            Where-Object { $_.LastWriteTime -ge $CutoffDate }
-
-                        if ($FilesToBackup.Count -eq 0) {
-                            Write-Host "No files found to back up within the specified criteria."
-                        } else {
-                            foreach ($File in $FilesToBackup) {
-                                # Preserve the folder structure
-                                $RelativePath = $File.DirectoryName.Substring($SourcePath.Length).TrimStart("\")
-                                $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
-
-                                # Ensure the sub-directory exists in the backup folder
-                                if (!(Test-Path -Path $Destination)) {
-                                    New-Item -ItemType Directory -Path $Destination | Out-Null
-                                }
-
-                                # Copy the file
-                                Copy-Item -Path $File.FullName -Destination $Destination -Force
-                                Write-Host "Backed up: $($File.FullName) to $Destination"
+                        switch ($fileBackupChoice) {
+                            1 {
+                                $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                PerformFileBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath
                             }
-                            Write-Host "Files have been backed up in your backup folder!"
+                            2 {
+                                $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath
+                            }
+                            3 {
+                                $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath
+                            }
+                            4 { continue }
+                            default {
+                                Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
+                            }
                         }
-                    }
 
+                        # Ask if the user wants to perform another file backup
+                        $continue = Read-Host "Do you want to perform another file backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y') { continue }
+                    }
+                    2 {
+                        Clear-Host
+                        Write-Host "--[DISK BACKUP SCRIPT MENU]--"
+                        Write-Host "1. Full Backup"
+                        Write-Host "2. Incremental Backup"
+                        Write-Host "3. Differential Backup"
+                        Write-Host "4. Back to Main Menu"
+                        $diskBackupChoice = [int](Read-Host "Select an option (1-4)")
+
+                        switch ($diskBackupChoice) {
+                            1 {
+                                Write-Host "Disk Full Backup"
+                            }
+                            2 {
+                                Write-Host "Incremental disk backup"
+                            }
+                            3 {
+                                Write-Host "Differential disk backup"
+                            }
+                            4 { continue }
+                            default {
+                                Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
+                            }
+                        }
+
+                        # Ask if the user wants to perform another disk backup
+                        $continue = Read-Host "Do you want to perform another disk backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y') { continue }
+                    }
+                    3 {
+                        Clear-Host
+                        Write-Host "--[OS BACKUP SCRIPT MENU]--"
+                        Write-Host "1. Full Backup"
+                        Write-Host "2. Back to Main Menu"
+                        Write-Host "___________________________"
+                        $osBackupChoice = [int](Read-Host "Select an option (1-2)")
+
+                        switch ($osBackupChoice) {
+                            1 {
+                                $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
+                                PerformOSBackup -BackupPath $backupPath
+                            }
+                            2 { continue }
+                            default {
+                                Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
+                            }
+                        }
+
+                        # Ask if the user wants to perform another OS backup
+                        $continue = Read-Host "Do you want to perform another OS backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y') { continue }
+                    }
                     4 {
-                        Write-Host "Returning to Main Menu..."
+                        Write-Host "Returning to the main menu..."
+                        break
                     }
-
                     default {
-                        Write-Host "Invalid choice. Please try again."
+                        Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
                     }
                 }
-            } while ($choice1 -ne 4)
+
+            } while ($continue -eq "y")
         }
 
         2 {
