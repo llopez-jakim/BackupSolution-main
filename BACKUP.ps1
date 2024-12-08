@@ -252,7 +252,7 @@ do {
     Write-Host "--Advanced Backup Solution--"
     Write-Host "1. Create Backup"
     Write-Host "2. Restore Backup"
-    Write-Host "3. Schedule Backup"
+    Write-Host "3. Options"
     Write-Host "4. View Logs"
     Write-Host "5. Exit"
 
@@ -450,7 +450,7 @@ do {
         }
 
         3 {
-            Write-Host "Setting up Scheduled Backup..."
+            Write-Host "Going now to Options..."
             Read-Host "Press Enter to return to the main menu"
         }
 
