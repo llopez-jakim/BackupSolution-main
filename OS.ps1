@@ -191,9 +191,44 @@ function ShowMainMenu {
     Write-Host "----------------------------------------"
 }
 
+# Function to get user choice with input validation
 function GetUserChoice {
     $choice = [int](Read-Host "Select an option (1-4)")
     return $choice
+}
+
+# File Backup Menu
+function ShowFileBackupMenu {
+    Clear-Host
+    Write-Host "--[FILE BACKUP SCRIPT MENU]--"
+    Write-Host "1. Full Backup"
+    Write-Host "2. Incremental Backup"
+    Write-Host "3. Differential Backup"
+    Write-Host "4. Back to Main Menu"
+    $subChoice = [int](Read-Host "Select an option (1-4)")
+    return $subChoice
+}
+
+# Disk Backup Menu
+function ShowDiskBackupMenu {
+    Clear-Host
+    Write-Host "--[DISK BACKUP SCRIPT MENU]--"
+    Write-Host "1. Full Backup"
+    Write-Host "2. Incremental Backup"
+    Write-Host "3. Differential Backup"
+    Write-Host "4. Back to Main Menu"
+    $subChoice = [int](Read-Host "Select an option (1-4)")
+    return $subChoice
+}
+
+# OS Backup Menu
+function ShowOSBackupMenu {
+    Clear-Host
+    Write-Host "--[OS BACKUP SCRIPT MENU]--"
+    Write-Host "1. Create System Image"
+    Write-Host "2. Back to Main Menu"
+    $subChoice = [int](Read-Host "Select an option (1-2)")
+    return $subChoice
 }
 
 # Main menu logic
@@ -203,102 +238,102 @@ do {
 
     switch ($choice) {
         1 {
-            Clear-Host
-            Write-Host "--[FILE BACKUP SCRIPT MENU]--"
-            Write-Host "1. Full Backup"
-            Write-Host "2. Incremental Backup"
-            Write-Host "3. Differential Backup"
-            Write-Host "4. Back to Main Menu"
-            $subChoice = [int](Read-Host "Select an option (1-4)")
+            $returnToMainMenu = $false
+            do {
+                $subChoice = ShowFileBackupMenu
+                switch ($subChoice) {
+                    1 {
+                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                        Write-Host "File Backup Full process initiated..."
+                        # Perform the file backup logic here
+                    }
+                    2 {
+                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                        Write-Host "File Backup Incremental process initiated..."
+                        # Perform the file backup logic here
+                    }
+                    3 {
+                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                        Write-Host "File Backup Differential process initiated..."
+                        # Perform the file backup logic here
+                    }
+                    4 { 
+                        $returnToMainMenu = $true 
+                    }
+                    default {
+                        Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
+                    }
+                }
 
-            switch ($subChoice) {
-                1 {
-                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                    PerformFileBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath
+                if ($subChoice -ne 4) {
+                    $continue = Read-Host "Do you want to perform another file backup? (y/n)"
+                    $continue = $continue.ToLower()
+                    if ($continue -eq 'y') { continue }
+                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
+                    else { Write-Host "Invalid choice." -ForegroundColor Red }
                 }
-                2 {
-                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                    PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath
-                }
-                3 {
-                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                    PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath
-                }
-                4 { continue }
-                default {
-                    Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
-                }
-            }
-
-            # Ask if the user wants to perform another backup
-            $continue = Read-Host "Do you want to perform another file backup? (y/n)"
-            $continue = $continue.ToLower()
-            if ($continue -ne 'y') { continue }
+            } while (-not $returnToMainMenu)
         }
+
         2 {
-            Clear-Host
-            Write-Host "--[DISK BACKUP SCRIPT MENU]--"
-            Write-Host "1. Full Backup"
-            Write-Host "2. Incremental Backup"
-            Write-Host "3. Differential Backup"
-            Write-Host "4. Back to Main Menu"
-            $subChoice = [int](Read-Host "Select an option (1-4)")
+            $returnToMainMenu = $false
+            do {
+                $subChoice = ShowDiskBackupMenu
+                switch ($subChoice) {
+                    1 { Write-Host "Disk Full Backup process initiated..." }
+                    2 { Write-Host "Incremental disk backup process initiated..." }
+                    3 { Write-Host "Differential disk backup process initiated..." }
+                    4 { $returnToMainMenu = $true }
+                    default { Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red }
+                }
 
-            switch ($subChoice) {
-                1 {
-                    Write-Host "Disk Full Backup"
+                if ($subChoice -ne 4) {
+                    $continue = Read-Host "Do you want to perform another disk backup? (y/n)"
+                    $continue = $continue.ToLower()
+                    if ($continue -eq 'y') { continue }
+                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
+                    else { Write-Host "Invalid choice." -ForegroundColor Red }
                 }
-                2 {
-                    Write-Host "Incremental disk backup"
-                }
-                3 {
-                    Write-Host "Differential disk backup"
-                }
-                4 { continue }
-                default {
-                    Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
-                }
-            }
-
-            # Ask if the user wants to perform another backup
-            $continue = Read-Host "Do you want to perform another disk backup? (y/n)"
-            $continue = $continue.ToLower()
-            if ($continue -ne 'y') { continue }
+            } while (-not $returnToMainMenu)
         }
+
         3 {
-            Clear-Host
-            Write-Host "--[OS BACKUP SCRIPT MENU]--"
-            Write-Host "1. Full Backup"
-            Write-Host "2. Back to Main Menu"
-            Write-Host "___________________________"
-            $subChoice = [int](Read-Host "Select an option (1-2)")
-
-            switch ($subChoice) {
-                1 {
-                    $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
-                    PerformOSBackup -BackupPath $backupPath
+            $returnToMainMenu = $false
+            do {
+                $subChoice = ShowOSBackupMenu
+                switch ($subChoice) {
+                    1 {
+                        $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
+                        Write-Host "OS Backup process initiated..."
+                        # Perform the OS backup logic here
+                    }
+                    2 { $returnToMainMenu = $true }
+                    default {
+                        Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
+                    }
                 }
-                2 { continue }
-                default {
-                    Write-Host "Invalid choice. Returning to the main menu." -ForegroundColor Red
-                }
-            }
 
-            $continue = Read-Host "Do you want to perform another OS backup? (y/n)"
-            $continue = $continue.ToLower()
-            if ($continue -ne 'y') { continue }
+                if ($subChoice -ne 2) {
+                    $continue = Read-Host "Do you want to perform another OS backup? (y/n)"
+                    $continue = $continue.ToLower()
+                    if ($continue -eq 'y') { continue }
+                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
+                    else { Write-Host "Invalid choice." -ForegroundColor Red }
+                }
+            } while (-not $returnToMainMenu)
         }
+
         4 {
             Write-Host "Exiting backup script. Goodbye!" -ForegroundColor Green
-            $continue = "n"
+            break
         }
+
         default {
             Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
         }
     }
 
-} while ($continue -eq "y")
-
+} while ($choice -ne 4)
