@@ -269,11 +269,15 @@ do {
                 }
 
                 if ($subChoice -ne 4) {
-                    $continue = Read-Host "Do you want to perform another file backup? (y/n)"
-                    $continue = $continue.ToLower()
-                    if ($continue -eq 'y') { continue }
-                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
-                    else { Write-Host "Invalid choice." -ForegroundColor Red }
+                    do {
+                        $continue = Read-Host "Do you want to perform another file backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y' -and $continue -ne 'n') {
+                            Write-Host "Invalid choice. Please enter 'y' or 'n'." -ForegroundColor Red
+                        }
+                    } while ($continue -ne 'y' -and $continue -ne 'n')
+
+                    if ($continue -eq 'n') { $returnToMainMenu = $true }
                 }
             } while (-not $returnToMainMenu)
         }
@@ -291,11 +295,15 @@ do {
                 }
 
                 if ($subChoice -ne 4) {
-                    $continue = Read-Host "Do you want to perform another disk backup? (y/n)"
-                    $continue = $continue.ToLower()
-                    if ($continue -eq 'y') { continue }
-                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
-                    else { Write-Host "Invalid choice." -ForegroundColor Red }
+                    do {
+                        $continue = Read-Host "Do you want to perform another disk backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y' -and $continue -ne 'n') {
+                            Write-Host "Invalid choice. Please enter 'y' or 'n'." -ForegroundColor Red
+                        }
+                    } while ($continue -ne 'y' -and $continue -ne 'n')
+
+                    if ($continue -eq 'n') { $returnToMainMenu = $true }
                 }
             } while (-not $returnToMainMenu)
         }
@@ -317,11 +325,15 @@ do {
                 }
 
                 if ($subChoice -ne 2) {
-                    $continue = Read-Host "Do you want to perform another OS backup? (y/n)"
-                    $continue = $continue.ToLower()
-                    if ($continue -eq 'y') { continue }
-                    elseif ($continue -eq 'n' -or $continue -eq '') { $returnToMainMenu = $true }
-                    else { Write-Host "Invalid choice." -ForegroundColor Red }
+                    do {
+                        $continue = Read-Host "Do you want to perform another OS backup? (y/n)"
+                        $continue = $continue.ToLower()
+                        if ($continue -ne 'y' -and $continue -ne 'n') {
+                            Write-Host "Invalid choice. Please enter 'y' or 'n'." -ForegroundColor Red
+                        }
+                    } while ($continue -ne 'y' -and $continue -ne 'n')
+
+                    if ($continue -eq 'n') { $returnToMainMenu = $true }
                 }
             } while (-not $returnToMainMenu)
         }
