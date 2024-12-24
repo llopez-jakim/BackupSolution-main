@@ -219,6 +219,72 @@ function ShowOSBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
+#----------------------------------------User Management Features (Options/Settings) - JC dec 23 --------------------------------------------------------
+
+# Function to display the main menu
+function Show-MainMenu {
+    Write-Host "1. Option 1"
+    Write-Host "2. Option 2"
+    Write-Host "3. Backup Management"
+    Write-Host "4. Exit"
+}
+
+# Function to handle Backup Management
+function Backup-Management {
+    Write-Host "Backup Management Menu"
+    Write-Host "1. Backup Scheduling"
+    Write-Host "2. Compression"
+    Write-Host "3. Encryption"
+    Write-Host "4. File Age Management"
+    Write-Host "5. File Filtering"
+    Write-Host "6. Return to Main Menu"
+
+    $choice = Read-Host "Enter your choice"
+    switch ($choice) {
+        "1" {
+            Write-Host "Backup Scheduling"
+            $schedule = Read-Host "Enter schedule (daily, weekly)"
+            Write-Host "Schedule set to $schedule"
+            # Implement Task Automation for Scheduled Backups
+        }
+        "2" {
+            Write-Host "Compression Management"
+            $compression = Read-Host "Enable compression? (yes/no)"
+            if ($compression -eq "yes") {
+                Write-Host "Compression enabled"
+                # Implement Compression Logic
+            } else {
+                Write-Host "Compression disabled"
+            }
+        }
+        "3" {
+            Write-Host "Encryption Management"
+            $password = Read-Host "Enter password for encryption"
+            Write-Host "Encryption enabled with password"
+            # Implement Encryption Logic
+        }
+        "4" {
+            Write-Host "File Age Management"
+            $fileAge = Read-Host "Enter the age limit for files to delete (in days)"
+            Write-Host "Deleting files older than $fileAge days"
+            # Implement File Age Deletion Logic
+        }
+        "5" {
+            Write-Host "File Filtering"
+            $fileTypes = Read-Host "Enter file types to backup (e.g., .txt, .docx, .pdf)"
+            $backupDays = Read-Host "Enter days for backup"
+            Write-Host "Filtering files of types $fileTypes modified in the last $backupDays days"
+            # Implement File Filtering Logic
+        }
+        "6" {
+            Write-Host "Returning to Main Menu"
+        }
+        default {
+            Write-Host "Invalid choice, please try again."
+        }
+    }
+}
+
 # Main menu logic
 do {
     ShowMainMenu
@@ -307,7 +373,30 @@ do {
 
         3 {
             # Options logic
-            Write-Host "Options functionality is not yet implemented." -ForegroundColor Yellow
+            while ($true) {
+                Show-MainMenu
+                $mainChoice = Read-Host "Enter your choice"
+                switch ($mainChoice) {
+                    "1" {
+                        Write-Host "You selected Option 1"
+                        # Add functionality for Option 1
+                    }
+                    "2" {
+                        Write-Host "You selected Option 2"
+                        # Add functionality for Option 2
+                    }
+                    "3" {
+                        Backup-Management
+                    }
+                    "4" {
+                        Write-Host "Exiting program. Goodbye!"
+                        break
+                    }
+                    default {
+                        Write-Host "Invalid choice, please try again."
+                    }
+                }
+            }
         }
 
         4 {
