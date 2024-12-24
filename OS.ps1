@@ -1,5 +1,4 @@
 # File Backup Function
-#minminu
 function PerformFileBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
@@ -104,7 +103,6 @@ function PerformFileBackup {
     Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
 }
 
-# Full System Backup Function
 function PerformOSBackup {
     param (
         [string]$BackupPath            # Destination backup path
@@ -190,7 +188,6 @@ function ShowMainMenu {
     Write-Host "----------------------------------------"
 }
 
-# Function to display the File Backup menu
 function ShowFileBackupMenu {
     Write-Host "----------------------------------------"
     Write-Host "-- File Backup Menu --" -ForegroundColor Yellow
@@ -202,7 +199,6 @@ function ShowFileBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
-# Function to display the Disk Backup menu
 function ShowDiskBackupMenu {
     Write-Host "----------------------------------------"
     Write-Host "-- Disk Backup Menu --" -ForegroundColor Yellow
@@ -214,7 +210,6 @@ function ShowDiskBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
-# Function to display the OS Backup menu
 function ShowOSBackupMenu {
     Write-Host "----------------------------------------"
     Write-Host "-- OS Backup Menu --" -ForegroundColor Yellow
@@ -250,20 +245,18 @@ do {
                                 1 {
                                     $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
                                     $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    Write-Host "File Backup Full process initiated..."
-                                    PerformFileBackup 
+                                    PerformFileBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath 
                                 }
                                 2 {
                                     $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
                                     $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    Write-Host "File Backup Incremental process initiated..."
-                                    PerformFileBackup 
+                                    PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath 
                                 }
                                 3 {
                                     $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
                                     $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    Write-Host "File Backup Differential process initiated..."
-                                    PerformFileBackup 
+                                    PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath
+ 
                                 }
                                 4 { $returnToMainMenu = $true }
                                 default {
@@ -292,8 +285,7 @@ do {
                             switch ($subChoice) {
                                 1 {
                                     $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
-                                    Write-Host "OS Backup process initiated..."
-                                    PerformOSBackup
+                                    PerformOSBackup -BackupPath $backupPath
                                 }
                                 2 { $returnToMainMenu = $true }
                                 default {
