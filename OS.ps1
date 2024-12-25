@@ -9,12 +9,14 @@ function PerformFileBackup {
     # Validate input paths
     if (-not $SourcePath -or -not $BackupPath) {
         Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
+        PauseForUser
         return
     }
 
     # Ensure backup directory exists
     if (-not (Test-Path $BackupPath)) {
         Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
+        PauseForUser
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
@@ -27,44 +29,54 @@ function PerformFileBackup {
         $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
         Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        PauseForUser
     }
 
     # Determine files and folders to back up
     if ($BackupType -eq "Full") {
         Write-Host "Performing a Full backup..." -ForegroundColor Green
+        PauseForUser
         $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
     } elseif ($BackupType -eq "Incremental") {
         if ($LastBackupTime) {
             Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
+            PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
                 Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
+                PauseForUser
                 return
             } else {
                 Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+                PauseForUser
             }
         } else {
             Write-Host "No previous Incremental backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
+            PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
         }
     } elseif ($BackupType -eq "Differential") {
         if ($LastBackupTime) {
             Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
+            PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
                 Write-Host "No files or folders modified or created since the last Differential backup. Skipping backup." -ForegroundColor Cyan
+                PauseForUser
                 return
             } else {
                 Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+                PauseForUser
             }
         } else {
             Write-Host "No previous Differential backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
+            PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
         }
     }
@@ -79,14 +91,17 @@ function PerformFileBackup {
             if (-not (Test-Path $Destination)) {
                 New-Item -ItemType Directory -Path $Destination -Force
                 Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+                PauseForUser
             }
         } else {
             try {
                 Copy-Item -Path $Item.FullName -Destination $Destination -Force
                 Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
+                PauseForUser
                 $ItemsBackedUp += $RelativePath
             } catch {
                 Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
+                PauseForUser
             }
         }
     }
@@ -101,6 +116,7 @@ function PerformFileBackup {
     $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
 
     Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
+    PauseForUser
 }
 
 function PerformOSBackup {
@@ -111,12 +127,14 @@ function PerformOSBackup {
     # Validate input path
     if (-not $BackupPath) {
         Write-Host "Backup path must be specified." -ForegroundColor Red
+        PauseForUser
         return
     }
 
     # Ensure backup directory exists
     if (-not (Test-Path $BackupPath)) {
         Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
+        PauseForUser
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
@@ -129,11 +147,13 @@ function PerformOSBackup {
         $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
         Write-Host "Last OS backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        PauseForUser
     }
 
     # Perform the OS backup (typically the entire system drive C:\)
     $SourcePath = "C:\"  # Assuming we're backing up the C:\ drive (can be customized)
     Write-Host "Performing a Full OS backup..." -ForegroundColor Green
+    PauseForUser
 
     # Create an array to store backed up files and folders
     $ItemsBackedUp = @()
@@ -149,14 +169,17 @@ function PerformOSBackup {
             if (-not (Test-Path $Destination)) {
                 New-Item -ItemType Directory -Path $Destination -Force
                 Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+                PauseForUser
             }
         } else {
             try {
                 Copy-Item -Path $Item.FullName -Destination $Destination -Force
                 Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
+                PauseForUser
                 $ItemsBackedUp += $RelativePath
             } catch {
                 Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
+                PauseForUser
             }
         }
     }
@@ -174,10 +197,16 @@ function PerformOSBackup {
     Write-Host "Backup Type: Full OS"
     Write-Host "Last Backup Time: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
     Write-Host "Items Backed Up: $($ItemsBackedUp.Count) files and $(($ItemsBackedUp | Where-Object { $_ -like '*\' }).Count) folders"
+    PauseForUser
+}
+
+function PauseForUser {
+    Read-Host "Press Enter to continue..."
 }
 
 # Function to display the main menu
 function ShowMainMenu {
+    Clear-Host
     Write-Host "----------------------------------------"
     Write-Host "-- Advanced Backup Solution --" -ForegroundColor Cyan
     Write-Host "1. Create Backup"
@@ -189,6 +218,7 @@ function ShowMainMenu {
 }
 
 function ShowFileBackupMenu {
+    Clear-Host
     Write-Host "----------------------------------------"
     Write-Host "-- File Backup Menu --" -ForegroundColor Yellow
     Write-Host "1. Full Backup"
@@ -200,6 +230,7 @@ function ShowFileBackupMenu {
 }
 
 function ShowDiskBackupMenu {
+    Clear-Host
     Write-Host "----------------------------------------"
     Write-Host "-- Disk Backup Menu --" -ForegroundColor Yellow
     Write-Host "1. Full Backup"
@@ -211,6 +242,7 @@ function ShowDiskBackupMenu {
 }
 
 function ShowOSBackupMenu {
+    Clear-Host
     Write-Host "----------------------------------------"
     Write-Host "-- OS Backup Menu --" -ForegroundColor Yellow
     Write-Host "1. Backup OS"
@@ -229,6 +261,7 @@ do {
             # Create Backup logic
             $returnToMainMenu = $false
             do {
+                Clear-Host
                 Write-Host "Select Backup Type:"
                 Write-Host "1. File Backup"
                 Write-Host "2. Disk Backup"
@@ -261,6 +294,7 @@ do {
                                 4 { $returnToMainMenu = $true }
                                 default {
                                     Write-Host "Invalid choice. Returning to File Backup Menu." -ForegroundColor Red
+                                    PauseForUser
                                 }
                             }
                         } while (-not $returnToMainMenu)
@@ -274,7 +308,9 @@ do {
                                 2 { Write-Host "Incremental disk backup process initiated..." }
                                 3 { Write-Host "Differential disk backup process initiated..." }
                                 4 { $returnToMainMenu = $true }
-                                default { Write-Host "Invalid choice. Returning to Disk Backup Menu." -ForegroundColor Red }
+                                default { Write-Host "Invalid choice. Returning to Disk Backup Menu." -ForegroundColor Red 
+                                PauseForUser
+                                }
                             }
                         } while (-not $returnToMainMenu)
                     }
@@ -290,12 +326,15 @@ do {
                                 2 { $returnToMainMenu = $true }
                                 default {
                                     Write-Host "Invalid choice. Returning to OS Backup Menu." -ForegroundColor Red
+                                    PauseForUser
                                 }
                             }
                         } while (-not $returnToMainMenu)
                     }
                     4 { $returnToMainMenu = $true }
-                    default { Write-Host "Invalid choice. Returning to Backup Menu." -ForegroundColor Red }
+                    default { Write-Host "Invalid choice. Returning to Backup Menu." -ForegroundColor Red
+                    PauseForUser
+                    }
                 }
             } while (-not $returnToMainMenu)
         }
@@ -323,6 +362,7 @@ do {
 
         default {
             Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
+            PauseForUser
         }
     }
 
