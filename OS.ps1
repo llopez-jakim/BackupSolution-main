@@ -224,7 +224,7 @@ function ShowFileBackupMenu {
     Write-Host "1. Full Backup"
     Write-Host "2. Incremental Backup"
     Write-Host "3. Differential Backup"
-    Write-Host "4. Return to Main Menu"
+    Write-Host "4. Return to Backup Type"
     Write-Host "----------------------------------------"
     return (Read-Host "Enter your choice")
 }
@@ -236,7 +236,7 @@ function ShowDiskBackupMenu {
     Write-Host "1. Full Backup"
     Write-Host "2. Incremental Backup"
     Write-Host "3. Differential Backup"
-    Write-Host "4. Return to Main Menu"
+    Write-Host "4. Return to Backup Type"
     Write-Host "----------------------------------------"
     return (Read-Host "Enter your choice")
 }
@@ -246,7 +246,7 @@ function ShowOSBackupMenu {
     Write-Host "----------------------------------------"
     Write-Host "-- OS Backup Menu --" -ForegroundColor Yellow
     Write-Host "1. Backup OS"
-    Write-Host "2. Return to Main Menu"
+    Write-Host "2. Return to Backup Type"
     Write-Host "----------------------------------------"
     return (Read-Host "Enter your choice")
 }
@@ -261,97 +261,102 @@ do {
             # Create Backup logic
             $returnToMainMenu = $false
             do {
-                Clear-Host
-                Write-Host "Select Backup Type:"
-                Write-Host "1. File Backup"
-                Write-Host "2. Disk Backup"
-                Write-Host "3. OS Backup"
-                Write-Host "4. Return to Main Menu"
-                $backupChoice = Read-Host "Enter your choice"
+                $returnToBackupTypeMenu = $false
+                do {
+                    Clear-Host
+                    Write-Host "Select Backup Type:"
+                    Write-Host "1. File Backup"
+                    Write-Host "2. Disk Backup"
+                    Write-Host "3. OS Backup"
+                    Write-Host "4. Return to Main Menu"
+                    $backupChoice = Read-Host "Enter your choice"
 
-                switch ($backupChoice) {
-                    1 {
-                        # File Backup Menu
-                        do {
-                            $subChoice = ShowFileBackupMenu
-                            switch ($subChoice) {
-                                1 {
-                                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    PerformFileBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath 
+                    switch ($backupChoice) {
+                        1 {
+                            # File Backup Menu
+                            do {
+                                $subChoice = ShowFileBackupMenu
+                                switch ($subChoice) {
+                                    1 {
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                        PerformFileBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath 
+                                    }
+                                    2 {
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                        PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath 
+                                    }
+                                    3 {
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                        PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath
+                                    }
+                                    4 { $returnToBackupTypeMenu = $true }
+                                    default {
+                                        Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
+                                        PauseForUser
+                                    }
                                 }
-                                2 {
-                                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath 
-                                }
-                                3 {
-                                    $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-                                    $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-                                    PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath
- 
-                                }
-                                4 { $returnToMainMenu = $true }
-                                default {
-                                    Write-Host "Invalid choice. Returning to File Backup Menu." -ForegroundColor Red
+                            } while (-not $returnToBackupTypeMenu)
+                        }
+                        2 {
+                            # Disk Backup Menu
+                            do {
+                                $subChoice = ShowDiskBackupMenu
+                                switch ($subChoice) {
+                                    1 { Write-Host "Disk Full Backup process initiated..." }
+                                    2 { Write-Host "Incremental disk backup process initiated..." }
+                                    3 { Write-Host "Differential disk backup process initiated..." }
+                                    4 { $returnToBackupTypeMenu = $true }
+                                    default { Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red 
                                     PauseForUser
+                                    }
                                 }
-                            }
-                        } while (-not $returnToMainMenu)
-                    }
-                    2 {
-                        # Disk Backup Menu
-                        do {
-                            $subChoice = ShowDiskBackupMenu
-                            switch ($subChoice) {
-                                1 { Write-Host "Disk Full Backup process initiated..." }
-                                2 { Write-Host "Incremental disk backup process initiated..." }
-                                3 { Write-Host "Differential disk backup process initiated..." }
-                                4 { $returnToMainMenu = $true }
-                                default { Write-Host "Invalid choice. Returning to Disk Backup Menu." -ForegroundColor Red 
-                                PauseForUser
+                            } while (-not $returnToBackupTypeMenu)
+                        }
+                        3 {
+                            # OS Backup Menu
+                            do {
+                                $subChoice = ShowOSBackupMenu
+                                switch ($subChoice) {
+                                    1 {
+                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
+                                        PerformOSBackup -BackupPath $backupPath
+                                    }
+                                    2 { $returnToBackupTypeMenu = $true }
+                                    default {
+                                        Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
+                                        PauseForUser
+                                    }
                                 }
-                            }
-                        } while (-not $returnToMainMenu)
+                            } while (-not $returnToBackupTypeMenu)
+                        }
+                        4 { $returnToMainMenu = $true }
+                        default { Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red 
+                        PauseForUser
                     }
-                    3 {
-                        # OS Backup Menu
-                        do {
-                            $subChoice = ShowOSBackupMenu
-                            switch ($subChoice) {
-                                1 {
-                                    $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
-                                    PerformOSBackup -BackupPath $backupPath
-                                }
-                                2 { $returnToMainMenu = $true }
-                                default {
-                                    Write-Host "Invalid choice. Returning to OS Backup Menu." -ForegroundColor Red
-                                    PauseForUser
-                                }
-                            }
-                        } while (-not $returnToMainMenu)
                     }
-                    4 { $returnToMainMenu = $true }
-                    default { Write-Host "Invalid choice. Returning to Backup Menu." -ForegroundColor Red
-                    PauseForUser
-                    }
-                }
+                } while (-not $returnToMainMenu)
             } while (-not $returnToMainMenu)
         }
 
         2 {
             # Restore Backup logic
             Write-Host "Restore Backup functionality is not yet implemented." -ForegroundColor Yellow
+            PauseForUser
         }
 
         3 {
             # Options logic
             Write-Host "Options functionality is not yet implemented." -ForegroundColor Yellow
+            PauseForUser
         }
 
         4 {
             # View Logs logic
             Write-Host "View Logs functionality is not yet implemented." -ForegroundColor Yellow
+            PauseForUser
         }
 
         5 {
