@@ -2,7 +2,7 @@
 function PerformFileBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
-        [string]$SourcePath,           # Source drive (must be a single drive letter)
+        [string]$SourcePath,           # Source directory (must be a valid path, not just a drive letter)
         [string]$BackupPath            # Destination backup path
     )
 
@@ -10,12 +10,23 @@ function PerformFileBackup {
     if (-not $SourcePath -or -not $BackupPath) {
         Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
         PauseForUser
-        return1
+        return
     }
 
-    # Ensure SourcePath is a single drive letter followed by a colon and nothing else
-    if ($SourcePath -notmatch '^[A-Z]:$') {
-        Write-Host "Invalid source path. Please specify a single drive letter followed by a colon (e.g., 'C:')." -ForegroundColor Red
+    # Ensure SourcePath is a valid folder path (not a drive letter)
+    if ($SourcePath -match '^[A-Z]:\\?$' -or -not (Test-Path $SourcePath -PathType Container)) {
+        Write-Host "Invalid source path. Please specify a valid directory path (e.g., 'C:\Folder')." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Normalize the source and backup paths
+    $SourcePath = $SourcePath.TrimEnd("\") + "\"
+    $BackupPath = $BackupPath.TrimEnd("\") + "\"
+
+    # Prevent backup if SourcePath and BackupPath are the same
+    if ($SourcePath -ieq $BackupPath) {
+        Write-Host "SourcePath and BackupPath cannot be the same. Please choose a different backup location." -ForegroundColor Red
         PauseForUser
         return
     }
@@ -26,10 +37,6 @@ function PerformFileBackup {
         PauseForUser
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
-
-    # Normalize the source and backup paths
-    $SourcePath = $SourcePath.TrimEnd("\") + "\"
-    $BackupPath = $BackupPath.TrimEnd("\") + "\"
 
     # Determine the log file path based on the backup type
     $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
@@ -162,6 +169,13 @@ function PerformDiskBackup {
     # Normalize the source and backup paths
     $SourcePath = $SourcePath.TrimEnd("\") + "\"
     $BackupPath = $BackupPath.TrimEnd("\") + "\"
+
+    # Prevent backup if SourcePath and BackupPath are the same
+    if ($SourcePath -ieq $BackupPath) {
+        Write-Host "SourcePath and BackupPath cannot be the same. Please choose a different backup location." -ForegroundColor Red
+        PauseForUser
+        return
+    }
 
     # Determine the log file path based on the backup type
     $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
@@ -554,17 +568,17 @@ do {
                                 $subChoice = ShowDiskBackupMenu
                                 switch ($subChoice) {
                                     1 { 
-                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:)"
                                         $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
                                         PerformDiskBackup -BackupType "Full" -SourcePath $sourcePath -BackupPath $backupPath 
                                     }
                                     2 { 
-                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:)"
                                         $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
                                         PerformDiskBackup -BackupType "Incremental" -SourcePath $sourcePath -BackupPath $backupPath 
                                     }
                                     3 { 
-                                        $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                                        $sourcePath = Read-Host "Enter the source path (e.g., C:)"
                                         $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
                                         PerformDiskBackup -BackupType "Differential" -SourcePath $sourcePath -BackupPath $backupPath 
                                     }
