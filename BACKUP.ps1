@@ -10,7 +10,7 @@ function PerformFileBackup {
     if (-not $SourcePath -or -not $BackupPath) {
         Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
         PauseForUser
-        return
+        return1
     }
 
     # Ensure SourcePath is a single drive letter followed by a colon and nothing else
@@ -134,27 +134,20 @@ function PerformFileBackup {
 function PerformDiskBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
-        [string]$SourceDrive,         # Source drive (e.g., "C:")
-        [string]$BackupPath           # Destination backup path
+        [string]$SourcePath,           # Source drive (must be a single drive letter)
+        [string]$BackupPath            # Destination backup path
     )
 
     # Validate input paths
-    if ([string]::IsNullOrWhiteSpace($SourceDrive) -or [string]::IsNullOrWhiteSpace($BackupPath)) {
-        Write-Host "Both source drive and backup path must be specified." -ForegroundColor Red
+    if (-not $SourcePath -or -not $BackupPath) {
+        Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
         PauseForUser
         return
     }
 
-    # Validate SourceDrive format (single drive letter followed by a colon)
-    if (-not $SourceDrive -match '^[A-Z]:$') {
-        Write-Host "Invalid source drive. Please specify a single drive letter followed by a colon (e.g., 'C:')." -ForegroundColor Red
-        PauseForUser
-        return
-    }
-
-    # Ensure BackupPath is not empty or null
-    if ([string]::IsNullOrWhiteSpace($BackupPath)) {
-        Write-Host "Invalid backup path. Please specify a valid path for the backup." -ForegroundColor Red
+    # Ensure SourcePath is a single drive letter followed by a colon and nothing else
+    if ($SourcePath -notmatch '^[A-Z]:$') {
+        Write-Host "Invalid source path. Please specify a single drive letter followed by a colon (e.g., 'C:')." -ForegroundColor Red
         PauseForUser
         return
     }
@@ -167,31 +160,31 @@ function PerformDiskBackup {
     }
 
     # Normalize the source and backup paths
-    $SourceDrive = $SourceDrive.TrimEnd("\") + "\"
+    $SourcePath = $SourcePath.TrimEnd("\") + "\"
     $BackupPath = $BackupPath.TrimEnd("\") + "\"
 
     # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Disk_Backup_Log.json"
+    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
     $LastBackupTime = $null
 
     # Load the last backup time based on the log file
     if (Test-Path $BackupLogFile) {
         $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last $BackupType disk backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
         PauseForUser
     }
 
     # Determine files and folders to back up
     if ($BackupType -eq "Full") {
-        Write-Host "Performing a Full disk backup..." -ForegroundColor Green
+        Write-Host "Performing a Full backup..." -ForegroundColor Green
         PauseForUser
-        $ItemsToBackup = Get-ChildItem -Path $SourceDrive -Recurse -Force
+        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
     } elseif ($BackupType -eq "Incremental") {
         if ($LastBackupTime) {
-            Write-Host "Performing an Incremental disk backup based on last backup time: $LastBackupTime" -ForegroundColor Green
+            Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourceDrive -Recurse -Force | Where-Object {
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
             }
 
@@ -199,17 +192,20 @@ function PerformDiskBackup {
                 Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
                 PauseForUser
                 return
+            } else {
+                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+                PauseForUser
             }
         } else {
             Write-Host "No previous Incremental backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourceDrive -Recurse -Force
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
         }
     } elseif ($BackupType -eq "Differential") {
         if ($LastBackupTime) {
-            Write-Host "Performing a Differential disk backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
+            Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourceDrive -Recurse -Force | Where-Object {
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
             }
 
@@ -217,32 +213,38 @@ function PerformDiskBackup {
                 Write-Host "No files or folders modified or created since the last Differential backup. Skipping backup." -ForegroundColor Cyan
                 PauseForUser
                 return
+            } else {
+                Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
+                PauseForUser
             }
         } else {
             Write-Host "No previous Differential backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourceDrive -Recurse -Force
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
         }
     }
 
     # Perform the backup
     $ItemsBackedUp = @()
     foreach ($Item in $ItemsToBackup) {
-        $RelativePath = $Item.FullName.Substring($SourceDrive.Length).TrimStart("\")
+        $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
         $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
 
         if ($Item.PSIsContainer) {
             if (-not (Test-Path $Destination)) {
                 New-Item -ItemType Directory -Path $Destination -Force
                 Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
+                PauseForUser
             }
         } else {
             try {
                 Copy-Item -Path $Item.FullName -Destination $Destination -Force
                 Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
+                PauseForUser
                 $ItemsBackedUp += $RelativePath
             } catch {
                 Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
+                PauseForUser
             }
         }
     }
@@ -256,16 +258,18 @@ function PerformDiskBackup {
 
     $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
 
-    Write-Host "$BackupType Disk Backup completed successfully." -ForegroundColor Green
+    Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
+    PauseForUser
 }
 
 # OS Backup Function
 function PerformOSBackup {
     param (
+        [string]$SourcePath = "C:\",  # Default to C: drive
         [string]$BackupPath            # Destination backup path
     )
 
-    # Validate input path
+    # Validate input paths
     if (-not $BackupPath) {
         Write-Host "Backup path must be specified." -ForegroundColor Red
         PauseForUser
@@ -291,15 +295,13 @@ function PerformOSBackup {
         PauseForUser
     }
 
-    # Perform the OS backup (typically the entire system drive C:\)
-    $SourcePath = "C:\"  # Assuming we're backing up the C:\ drive (can be customized)
-    Write-Host "Performing a Full OS backup..." -ForegroundColor Green
+    Write-Host "Performing a Full OS backup from $SourcePath..." -ForegroundColor Green
     PauseForUser
 
     # Create an array to store backed up files and folders
     $ItemsBackedUp = @()
 
-    # Get all items from the system drive
+    # Get all items from the source path
     $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
 
     foreach ($Item in $ItemsToBackup) {
@@ -338,8 +340,77 @@ function PerformOSBackup {
     PauseForUser
 }
 
+function CreateSystemImage {
+    param (
+        [string]$BackupPath,         # Destination backup path (can include a folder)
+        [string]$IncludeDrives = "C:",  # Drives to include in the backup
+        [bool]$AllCritical = $true  # Include all critical volumes
+    )
+
+    # Validate the backup path
+    if (-not $BackupPath -match '^[A-Z]:\\') {
+        Write-Host "Invalid backup path. Specify a valid drive and folder (e.g., 'D:\Backups')." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Extract the drive letter from the backup path
+    $DriveLetter = $BackupPath.Split(':')[0] + ":"
+
+    # Ensure the backup drive exists
+    if (-not (Test-Path $DriveLetter)) {
+        Write-Host "The drive specified in the backup path ($DriveLetter) does not exist. Ensure the drive is connected and formatted properly." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure the folder exists
+    if (-not (Test-Path $BackupPath)) {
+        Write-Host "Backup folder does not exist. Creating folder..." -ForegroundColor Yellow
+        PauseForUser
+        try {
+            New-Item -ItemType Directory -Path $BackupPath -Force
+            Write-Host "Backup folder created at: $BackupPath" -ForegroundColor Green
+        } catch {
+            Write-Host "Failed to create backup folder: $_" -ForegroundColor Red
+            PauseForUser
+            return
+        }
+    }
+
+    # Construct the wbadmin command
+    $wbadminCommand = "wbadmin start backup -backupTarget:`"$BackupPath`" -include:`"$IncludeDrives`""
+    if ($AllCritical) {
+        $wbadminCommand += " -allCritical"
+    }
+    $wbadminCommand += " -quiet"
+
+    # Execute the wbadmin command
+    Write-Host "Starting system image backup using wbadmin..." -ForegroundColor Green
+    PauseForUser
+    try {
+        Invoke-Expression $wbadminCommand
+        Write-Host "System image backup completed successfully." -ForegroundColor Green
+    } catch {
+        Write-Host "An error occurred during the backup process: $_" -ForegroundColor Red
+    }
+    PauseForUser
+}
+
 function PauseForUser {
     Read-Host "Press Enter to continue..."
+}
+
+# Function to check if the script is running as an administrator
+function Test-Administrator {
+    $currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Relaunch the script with elevated privileges if not running as administrator
+if (-not (Test-Administrator)) {
+    Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+    exit
 }
 
 # Function to display the main menu
@@ -389,7 +460,46 @@ function ShowOSBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
-# Main menu logic
+# Restore Backup Function
+function RestoreBackup {
+    param (
+        [string]$BackupArchive,  # Path to the backup archive
+        [string]$RestorePath     # Destination path for restoring files
+    )
+
+    # Validate input paths
+    if (-not $BackupArchive -or -not $RestorePath) {
+        Write-Host "Both backup archive and restore paths must be specified." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure backup archive exists
+    if (-not (Test-Path $BackupArchive)) {
+        Write-Host "Backup archive does not exist: $BackupArchive" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path $RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        PauseForUser
+        New-Item -ItemType Directory -Path $RestorePath -Force
+    }
+
+    # Extract the backup archive
+    try {
+        Expand-Archive -Path $BackupArchive -DestinationPath $RestorePath -Force
+        Write-Host "Backup restored successfully to: $RestorePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to restore backup: $_" -ForegroundColor Red
+    }
+    PauseForUser
+}
+
+# Main menu logic   
+Test-Administrator
 do {
     ShowMainMenu
     $choice = Read-Host "Enter your choice"
@@ -472,8 +582,23 @@ do {
                                 $subChoice = ShowOSBackupMenu
                                 switch ($subChoice) {
                                     1 {
-                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\OS_Backups)"
-                                        PerformOSBackup -BackupPath $backupPath
+                                        Clear-Host
+                                        Write-Host "----------------------------------------"
+                                        Write-Host "-- Windows Backup Automation Script --" -ForegroundColor Cyan
+                                        Write-Host "----------------------------------------"
+                                        
+                                        # Prompt user for backup path
+                                        $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                                        $includeDrives = Read-Host "Enter the drives to include in the backup (e.g., C:), or press Enter to use default (C:)"
+                                        if (-not $includeDrives) {
+                                            $includeDrives = "C:"
+                                        }
+                                        
+                                        # Create system image
+                                        CreateSystemImage -BackupPath $backupPath -IncludeDrives $includeDrives
+                                        
+                                        Write-Host "Backup process completed. Exiting script." -ForegroundColor Green
+                                        PauseForUser
                                     }
                                     2 { $returnToBackupTypeMenu = $true }
                                     default {
@@ -494,8 +619,13 @@ do {
 
         2 {
             # Restore logic
-            Write-Host "Restore Backup functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            Clear-Host
+            Write-Host "----------------------------------------"
+            Write-Host "-- Restore Backup --" -ForegroundColor Cyan
+            Write-Host "----------------------------------------"
+            $backupArchive = Read-Host "Enter the path to the backup archive (e.g., D:\Backups\Full_Backup_20231010_123456.zip)"
+            $restorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
+            RestoreBackup -BackupArchive $backupArchive -RestorePath $restorePath
         } # end of restore 
 
         3 {
@@ -513,6 +643,7 @@ do {
         5 {
             # Exit
             Write-Host "Exiting Advanced Backup Solution. Goodbye!" -ForegroundColor Green
+            PauseForUser
             break
         }
 

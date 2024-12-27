@@ -2,7 +2,7 @@
 function PerformFileBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
-        [string]$SourcePath,           # Source directory path
+        [string]$SourcePath,           # Source drive (must be a single drive letter)
         [string]$BackupPath            # Destination backup path
     )
 
@@ -10,12 +10,12 @@ function PerformFileBackup {
     if (-not $SourcePath -or -not $BackupPath) {
         Write-Host "Both source and backup paths must be specified." -ForegroundColor Red
         PauseForUser
-        return
+        return1
     }
 
-    # Ensure SourcePath is not just a drive letter
-    if ($SourcePath -match '^[A-Z]:\\?$') {
-        Write-Host "Invalid source path. Please specify a folder within the drive (e.g., 'C:\\MyFiles')." -ForegroundColor Red
+    # Ensure SourcePath is a single drive letter followed by a colon and nothing else
+    if ($SourcePath -notmatch '^[A-Z]:$') {
+        Write-Host "Invalid source path. Please specify a single drive letter followed by a colon (e.g., 'C:')." -ForegroundColor Red
         PauseForUser
         return
     }
@@ -26,6 +26,10 @@ function PerformFileBackup {
         PauseForUser
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
+
+    # Normalize the source and backup paths
+    $SourcePath = $SourcePath.TrimEnd("\") + "\"
+    $BackupPath = $BackupPath.TrimEnd("\") + "\"
 
     # Determine the log file path based on the backup type
     $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
@@ -338,39 +342,58 @@ function PerformOSBackup {
 
 function CreateSystemImage {
     param (
-        [string]$BackupPath,  # Destination backup path
-        [string]$IncludeDrives = "C:",  # Drives to include in the backup (default is C:)
-        [string]$AllCritical = $true  # Include all critical volumes (default is true)
+        [string]$BackupPath,         # Destination backup path (can include a folder)
+        [string]$IncludeDrives = "C:",  # Drives to include in the backup
+        [bool]$AllCritical = $true  # Include all critical volumes
     )
 
-    # Validate input paths
-    if (-not $BackupPath) {
-        Write-Host "Backup path must be specified." -ForegroundColor Red
+    # Validate the backup path
+    if (-not $BackupPath -match '^[A-Z]:\\') {
+        Write-Host "Invalid backup path. Specify a valid drive and folder (e.g., 'D:\Backups')." -ForegroundColor Red
         PauseForUser
         return
     }
 
-    # Ensure backup directory exists
-    if (-not (Test-Path $BackupPath)) {
-        Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
+    # Extract the drive letter from the backup path
+    $DriveLetter = $BackupPath.Split(':')[0] + ":"
+
+    # Ensure the backup drive exists
+    if (-not (Test-Path $DriveLetter)) {
+        Write-Host "The drive specified in the backup path ($DriveLetter) does not exist. Ensure the drive is connected and formatted properly." -ForegroundColor Red
         PauseForUser
-        New-Item -ItemType Directory -Path $BackupPath -Force
+        return
+    }
+
+    # Ensure the folder exists
+    if (-not (Test-Path $BackupPath)) {
+        Write-Host "Backup folder does not exist. Creating folder..." -ForegroundColor Yellow
+        PauseForUser
+        try {
+            New-Item -ItemType Directory -Path $BackupPath -Force
+            Write-Host "Backup folder created at: $BackupPath" -ForegroundColor Green
+        } catch {
+            Write-Host "Failed to create backup folder: $_" -ForegroundColor Red
+            PauseForUser
+            return
+        }
     }
 
     # Construct the wbadmin command
-    $wbadminCommand = "wbadmin start backup -backupTarget:$BackupPath -include:$IncludeDrives"
+    $wbadminCommand = "wbadmin start backup -backupTarget:`"$BackupPath`" -include:`"$IncludeDrives`""
     if ($AllCritical) {
         $wbadminCommand += " -allCritical"
     }
     $wbadminCommand += " -quiet"
 
-
     # Execute the wbadmin command
     Write-Host "Starting system image backup using wbadmin..." -ForegroundColor Green
     PauseForUser
-    Invoke-Expression $wbadminCommand
-
-    Write-Host "System image backup completed successfully." -ForegroundColor Green
+    try {
+        Invoke-Expression $wbadminCommand
+        Write-Host "System image backup completed successfully." -ForegroundColor Green
+    } catch {
+        Write-Host "An error occurred during the backup process: $_" -ForegroundColor Red
+    }
     PauseForUser
 }
 
@@ -437,7 +460,45 @@ function ShowOSBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
-# Main menu logic
+# Restore Backup Function
+function RestoreBackup {
+    param (
+        [string]$BackupArchive,  # Path to the backup archive
+        [string]$RestorePath     # Destination path for restoring files
+    )
+
+    # Validate input paths
+    if (-not $BackupArchive -or -not $RestorePath) {
+        Write-Host "Both backup archive and restore paths must be specified." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure backup archive exists
+    if (-not (Test-Path $BackupArchive)) {
+        Write-Host "Backup archive does not exist: $BackupArchive" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path $RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        PauseForUser
+        New-Item -ItemType Directory -Path $RestorePath -Force
+    }
+
+    # Extract the backup archive
+    try {
+        Expand-Archive -Path $BackupArchive -DestinationPath $RestorePath -Force
+        Write-Host "Backup restored successfully to: $RestorePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to restore backup: $_" -ForegroundColor Red
+    }
+    PauseForUser
+}
+
+# Main menu logic   
 Test-Administrator
 do {
     ShowMainMenu
@@ -558,8 +619,13 @@ do {
 
         2 {
             # Restore logic
-            Write-Host "Restore Backup functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            Clear-Host
+            Write-Host "----------------------------------------"
+            Write-Host "-- Restore Backup --" -ForegroundColor Cyan
+            Write-Host "----------------------------------------"
+            $backupArchive = Read-Host "Enter the path to the backup archive (e.g., D:\Backups\Full_Backup_20231010_123456.zip)"
+            $restorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
+            RestoreBackup -BackupArchive $backupArchive -RestorePath $restorePath
         } # end of restore 
 
         3 {
