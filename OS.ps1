@@ -277,83 +277,6 @@ function PerformDiskBackup {
 }
 
 # OS Backup Function
-function PerformOSBackup {
-    param (
-        [string]$SourcePath = "C:\",  # Default to C: drive
-        [string]$BackupPath            # Destination backup path
-    )
-
-    # Validate input paths
-    if (-not $BackupPath) {
-        Write-Host "Backup path must be specified." -ForegroundColor Red
-        PauseForUser
-        return
-    }
-
-    # Ensure backup directory exists
-    if (-not (Test-Path $BackupPath)) {
-        Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
-        PauseForUser
-        New-Item -ItemType Directory -Path $BackupPath -Force
-    }
-
-    # Log file for OS backup
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "OS_Backup_Log.json"
-    $LastBackupTime = $null
-
-    # Load the last backup time from log file if available
-    if (Test-Path $BackupLogFile) {
-        $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
-        $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last OS backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
-        PauseForUser
-    }
-
-    Write-Host "Performing a Full OS backup from $SourcePath..." -ForegroundColor Green
-    PauseForUser
-
-    # Create an array to store backed up files and folders
-    $ItemsBackedUp = @()
-
-    # Get all items from the source path
-    $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
-
-    foreach ($Item in $ItemsToBackup) {
-        $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
-        $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
-
-        if ($Item.PSIsContainer) {
-            if (-not (Test-Path $Destination)) {
-                New-Item -ItemType Directory -Path $Destination -Force
-                Write-Host "Created folder: $RelativePath" -ForegroundColor Cyan
-                PauseForUser
-            }
-        } else {
-            try {
-                Copy-Item -Path $Item.FullName -Destination $Destination -Force
-                Write-Host "Successfully backed up file: $($Item.Name)" -ForegroundColor Green
-                PauseForUser
-                $ItemsBackedUp += $RelativePath
-            } catch {
-                Write-Host "Failed to back up $($Item.Name): $_" -ForegroundColor Red
-                PauseForUser
-            }
-        }
-    }
-
-    # Update the log file for the OS backup
-    $NewBackupLog = @{
-        "BackupType"     = "Full OS"
-        "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-        "ItemsBackedUp"  = $ItemsBackedUp
-    }
-
-    $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
-
-    Write-Host "Full OS Backup completed successfully." -ForegroundColor Green
-    PauseForUser
-}
-
 function CreateSystemImage {
     param (
         [string]$BackupPath,         # Destination backup path (can include a folder)
@@ -472,44 +395,6 @@ function ShowOSBackupMenu {
     Write-Host "2. Return to Backup Type"
     Write-Host "----------------------------------------"
     return (Read-Host "Enter your choice")
-}
-
-# Restore Backup Function
-function RestoreBackup {
-    param (
-        [string]$BackupArchive,  # Path to the backup archive
-        [string]$RestorePath     # Destination path for restoring files
-    )
-
-    # Validate input paths
-    if (-not $BackupArchive -or -not $RestorePath) {
-        Write-Host "Both backup archive and restore paths must be specified." -ForegroundColor Red
-        PauseForUser
-        return
-    }
-
-    # Ensure backup archive exists
-    if (-not (Test-Path $BackupArchive)) {
-        Write-Host "Backup archive does not exist: $BackupArchive" -ForegroundColor Red
-        PauseForUser
-        return
-    }
-
-    # Ensure restore directory exists
-    if (-not (Test-Path $RestorePath)) {
-        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
-        PauseForUser
-        New-Item -ItemType Directory -Path $RestorePath -Force
-    }
-
-    # Extract the backup archive
-    try {
-        Expand-Archive -Path $BackupArchive -DestinationPath $RestorePath -Force
-        Write-Host "Backup restored successfully to: $RestorePath" -ForegroundColor Green
-    } catch {
-        Write-Host "Failed to restore backup: $_" -ForegroundColor Red
-    }
-    PauseForUser
 }
 
 # Main menu logic   
@@ -633,13 +518,7 @@ do {
 
         2 {
             # Restore logic
-            Clear-Host
-            Write-Host "----------------------------------------"
-            Write-Host "-- Restore Backup --" -ForegroundColor Cyan
-            Write-Host "----------------------------------------"
-            $backupArchive = Read-Host "Enter the path to the backup archive (e.g., D:\Backups\Full_Backup_20231010_123456.zip)"
-            $restorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
-            RestoreBackup -BackupArchive $backupArchive -RestorePath $restorePath
+
         } # end of restore 
 
         3 {
