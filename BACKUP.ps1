@@ -669,7 +669,13 @@ function CreateRestoreTrigger {
         [string]$BackupLogFile  # Path to the backup log file
     )
 
-    $restoreScriptPath = Join-Path -Path (Split-Path $BackupFolder -Parent) -ChildPath "RestoreBackup.ps1"
+    # Extract the backup type from the log file name
+    $BackupType = (Split-Path -Leaf $BackupLogFile).Split('_')[0]
+
+    # Generate a unique restore script name based on the backup type and timestamp
+    $RestoreScriptName = "$BackupType-RestoreBackup_$((Get-Date).ToString('yyyyMMdd_HHmmss')).ps1"
+    $RestoreScriptPath = Join-Path -Path (Split-Path $BackupFolder -Parent) -ChildPath $RestoreScriptName
+
     $restoreScriptContent = @"
 param (
     [string]`$RestorePath
@@ -679,11 +685,120 @@ if (-not `$RestorePath) {
     `$RestorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
 }
 
+function RestoreBackup {
+    param (
+        [string]`$BackupLogFile,  # Path to the backup log file
+        [string]`$RestorePath     # Destination path for restoring files
+    )
+
+    # Validate input paths
+    if ([string]::IsNullOrWhiteSpace(`$BackupLogFile) -or [string]::IsNullOrWhiteSpace(`$RestorePath)) {
+        Write-Host "Both backup log file and restore paths must be specified." -ForegroundColor Red
+        return
+    }
+
+    # Ensure backup log file exists
+    if (-not (Test-Path `$BackupLogFile -PathType Leaf)) {
+        Write-Host "Backup log file does not exist: `$BackupLogFile" -ForegroundColor Red
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path `$RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path `$RestorePath -Force
+    }
+
+    # Load the backup log file
+    Write-Host "Loading backup log file: `$BackupLogFile" -ForegroundColor Cyan
+    `$BackupLog = Get-Content `$BackupLogFile | ConvertFrom-Json
+    `$BackupFolder = Split-Path -Path `$BackupLogFile -Parent
+
+    # Read the backup folder name from the log file
+    `$BackupFolderName = `$BackupLog.BackupFolderName
+    if (-not `$BackupFolderName) {
+        Write-Host "Backup folder name not found in log file: `$BackupLogFile" -ForegroundColor Red
+        return
+    }
+
+    `$BackupFolderPath = Join-Path -Path `$BackupFolder -ChildPath `$BackupFolderName
+
+    # Ensure the backup folder exists
+    if (-not (Test-Path `$BackupFolderPath -PathType Container)) {
+        Write-Host "Backup folder does not exist: `$BackupFolderPath" -ForegroundColor Red
+        return
+    }
+
+    # Temporarily remove the hidden attribute from the backup folder and log file
+    if (Test-Path `$BackupFolderPath) {
+        try {
+            `$backupFolderAttributes = (Get-Item -Path `$BackupFolderPath -ErrorAction SilentlyContinue).Attributes
+            if (`$backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+                Write-Host "Removing hidden attribute from backup folder: `$BackupFolderPath" -ForegroundColor Cyan
+                Set-ItemProperty -Path `$BackupFolderPath -Name Attributes -Value (`$backupFolderAttributes -bxor [System.IO.FileAttributes]::Hidden)
+            }
+        } catch {
+            Write-Host "Failed to access or modify attributes of the backup folder: `$_" -ForegroundColor Red
+            return
+        }
+    }
+
+    if (Test-Path `$BackupLogFile) {
+        try {
+            `$backupLogAttributes = (Get-Item -Path `$BackupLogFile -ErrorAction SilentlyContinue).Attributes
+            if (`$backupLogAttributes -band [System.IO.FileAttributes]::Hidden) {
+                Write-Host "Removing hidden attribute from backup log file: `$BackupLogFile" -ForegroundColor Cyan
+                Set-ItemProperty -Path `$BackupLogFile -Name Attributes -Value (`$backupLogAttributes -bxor [System.IO.FileAttributes]::Hidden)
+            }
+        } catch {
+            Write-Host "Failed to access or modify attributes of the backup log file: `$_" -ForegroundColor Red
+            return
+        }
+    }
+
+    # Restore the files and folders
+    try {
+        foreach (`$Item in `$BackupLog.ItemsBackedUp) {
+            `$Source = Join-Path -Path `$BackupFolderPath -ChildPath `$Item
+            `$Destination = Join-Path -Path `$RestorePath -ChildPath `$Item
+
+            Write-Host "Restoring: `$Source to `$Destination" -ForegroundColor Cyan
+
+            # Ensure the destination directory exists
+            `$DestinationDir = Split-Path -Path `$Destination -Parent
+            if (-not (Test-Path `$DestinationDir)) {
+                New-Item -ItemType Directory -Path `$DestinationDir -Force
+            }
+
+            if (Test-Path `$Source -PathType Container) {
+                Copy-Item -Path `$Source -Destination `$Destination -Recurse -Force
+            } elseif (Test-Path `$Source -PathType Leaf) {
+                Copy-Item -Path `$Source -Destination `$Destination -Force
+            } else {
+                Write-Host "Warning: Source path does not exist: `$Source" -ForegroundColor Yellow
+            }
+        }
+        Write-Host "Backup restored successfully to: `$RestorePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to restore backup: `$_" -ForegroundColor Red
+    }
+
+    # Reapply the hidden attribute to the backup folder if it was originally hidden
+    if (`$backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+        Write-Host "Reapplying hidden attribute to backup folder: `$BackupFolderPath" -ForegroundColor Cyan
+        try {
+            Set-ItemProperty -Path `$BackupFolderPath -Name Attributes -Value (`$backupFolderAttributes -bor [System.IO.FileAttributes]::Hidden)
+        } catch {
+            Write-Host "Failed to reapply hidden attribute: `$_" -ForegroundColor Red
+        }
+    }
+}
+
 # Call the RestoreBackup function
 RestoreBackup -BackupLogFile `"$BackupLogFile`" -RestorePath `"$RestorePath`"
 "@
 
-    $restoreScriptContent | Set-Content -Path $restoreScriptPath
+    $restoreScriptContent | Set-Content -Path $RestoreScriptPath
 }
 
 # Function to add a warning file to the backup folder
