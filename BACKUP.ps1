@@ -816,6 +816,18 @@ To restore the backup, run the RestoreBackup.ps1 script located outside this fol
     $warningFileContent | Set-Content -Path $warningFilePath
 }
 
+function CompressFiles {
+    param (
+        [string]$SourcePath,
+        [string]$BackupPath
+    )
+
+    $zipFilePath = Join-Path -Path $BackupPath -ChildPath "Backup_$(Get-Date -Format 'yyyyMMdd_HHmmss').zip"
+    Add-Type -AssemblyName "System.IO.Compression.FileSystem"
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($SourcePath, $zipFilePath)
+    Write-Host "Files compressed to: $zipFilePath" -ForegroundColor Green
+}
+
 # Main menu logic   
 Test-Administrator
 do {
@@ -948,8 +960,88 @@ do {
 
         3 {
             # Options logic
-            Write-Host "Options functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            Clear-Host
+            Write-Host "----------------------------------------"
+            Write-Host "-- Options Menu --" -ForegroundColor Cyan
+            Write-Host "1. Backup Scheduling"
+            Write-Host "2. Compression"
+            Write-Host "3. Encryption"
+            Write-Host "4. File Age"
+            Write-Host "5. Filtering"
+            Write-Host "6. Return to Main Menu"
+            Write-Host "----------------------------------------"
+            $optionChoice = Read-Host "Enter your choice"
+
+            switch ($optionChoice) {
+            1 {
+                # Backup Scheduling
+                $scheduleType = Read-Host "Enter schedule type (daily, weekly)"
+                $time = Read-Host "Enter time for the backup (HH:mm)"
+                $taskName = "BackupTask"
+                $action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument "-File "$PSCommandPath""
+                $trigger = if ($scheduleType -eq "daily") {
+                New-ScheduledTaskTrigger -Daily -At $time
+                } elseif ($scheduleType -eq "weekly") {
+                New-ScheduledTaskTrigger -Weekly -At $time
+                } else {
+                Write-Host "Invalid schedule type." -ForegroundColor Red
+                PauseForUser
+                break
+                }
+                Register-ScheduledTask -Action $action -Trigger $trigger -TaskName $taskName -Description "Automated Backup Task"
+                Write-Host "Backup scheduled successfully." -ForegroundColor Green
+                PauseForUser
+            }
+            2 {
+                # Compression
+                $compressionEnabled = Read-Host "Enable compression? (yes/no)"
+                if ($compressionEnabled -eq "yes") {
+                $global:compressionEnabled = $true
+                Write-Host "Compression enabled." -ForegroundColor Green
+                } else {
+                $global:compressionEnabled = $false
+                Write-Host "Compression disabled." -ForegroundColor Yellow
+                }
+                PauseForUser
+            }
+            3 {
+                # Encryption
+                $encryptionEnabled = Read-Host "Enable encryption? (yes/no)"
+                if ($encryptionEnabled -eq "yes") {
+                $global:encryptionEnabled = $true
+                $global:encryptionPassword = Read-Host "Enter encryption password" -AsSecureString
+                Write-Host "Encryption enabled." -ForegroundColor Green
+                } else {
+                $global:encryptionEnabled = $false
+                Write-Host "Encryption disabled." -ForegroundColor Yellow
+                }
+                PauseForUser
+            }
+            4 {
+                # File Age
+                $fileAge = Read-Host "Enter the file age in days to delete"
+                $global:fileAge = [int]$fileAge
+                Write-Host "Files older than $fileAge days will be deleted." -ForegroundColor Green
+                PauseForUser
+            }
+            5 {
+                # Filtering
+                $fileTypes = Read-Host "Enter file types to backup (e.g., .txt,.docx,.pdf)"
+                $daysToBackup = Read-Host "Enter the number of days to backup"
+                $global:fileTypes = $fileTypes.Split(',')
+                $global:daysToBackup = [int]$daysToBackup
+                Write-Host "Filtering set for file types: $fileTypes and days: $daysToBackup" -ForegroundColor Green
+                PauseForUser
+            }
+            6 {
+                # Return to Main Menu
+                break
+            }
+            default {
+                Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
+                PauseForUser
+            }
+            }
         } # end of options 
 
         4 {
