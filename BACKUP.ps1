@@ -111,6 +111,11 @@ function PerformFileBackup {
         }
     }
 
+    # Apply filtering if enabled
+    if ($global:filteringEnabled) {
+        $ItemsToBackup = $ItemsToBackup | Where-Object { $_.PSIsContainer -or (MatchesFilter -FilePath $_.FullName) }
+    }
+
     # Perform the backup
     $ItemsBackedUp = @()
     foreach ($Item in $ItemsToBackup) {
@@ -317,6 +322,11 @@ function PerformDiskBackup {
                 }
             }
         }
+    }
+
+    # Apply filtering if enabled
+    if ($global:filteringEnabled) {
+        $ItemsToBackup = $ItemsToBackup | Where-Object { $_.PSIsContainer -or (MatchesFilter -FilePath $_.FullName) }
     }
 
     # Perform the backup
@@ -649,6 +659,21 @@ function RestoreBackup {
         Write-Host "Failed to restore backup: $_" -ForegroundColor Red
     }
 
+    # Compress the restored folder if compression is enabled
+    if ($global:compressionEnabled) {
+        $ZipFilePath = "$RestorePath.zip"
+        Write-Host "Compressing restored files to: $ZipFilePath" -ForegroundColor Cyan
+        Compress-Folder -FolderPath $RestorePath -ZipFilePath $ZipFilePath
+        Remove-Item -Path $RestorePath -Recurse -Force
+        Write-Host "Compression completed successfully." -ForegroundColor Green
+    }
+
+    # Encrypt the restored folder if encryption is enabled
+    if ($global:encryptionEnabled) {
+        Write-Host "Encrypting restored folder: $RestorePath" -ForegroundColor Cyan
+        EncryptedFolder -FolderPath $RestorePath
+    }
+
     # Reapply the hidden attribute to the backup folder if it was originally hidden
     if ($backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
         Write-Host "Reapplying hidden attribute to backup folder: $BackupFolderPath" -ForegroundColor Cyan
@@ -729,7 +754,7 @@ function RestoreBackup {
         return
     }
 
-    # Temporarily remove the hidden attribute from the backup folder and log file
+    # Temporarily remove the hidden attribute from the backup folder
     if (Test-Path `$BackupFolderPath) {
         try {
             `$backupFolderAttributes = (Get-Item -Path `$BackupFolderPath -ErrorAction SilentlyContinue).Attributes
@@ -739,19 +764,6 @@ function RestoreBackup {
             }
         } catch {
             Write-Host "Failed to access or modify attributes of the backup folder: `$_" -ForegroundColor Red
-            return
-        }
-    }
-
-    if (Test-Path `$BackupLogFile) {
-        try {
-            `$backupLogAttributes = (Get-Item -Path `$BackupLogFile -ErrorAction SilentlyContinue).Attributes
-            if (`$backupLogAttributes -band [System.IO.FileAttributes]::Hidden) {
-                Write-Host "Removing hidden attribute from backup log file: `$BackupLogFile" -ForegroundColor Cyan
-                Set-ItemProperty -Path `$BackupLogFile -Name Attributes -Value (`$backupLogAttributes -bxor [System.IO.FileAttributes]::Hidden)
-            }
-        } catch {
-            Write-Host "Failed to access or modify attributes of the backup log file: `$_" -ForegroundColor Red
             return
         }
     }
@@ -792,7 +804,6 @@ function RestoreBackup {
             Write-Host "Failed to reapply hidden attribute: `$_" -ForegroundColor Red
         }
     }
-}
 
 # Call the RestoreBackup function
 RestoreBackup -BackupLogFile `"$BackupLogFile`" -RestorePath `"$RestorePath`"
@@ -816,16 +827,38 @@ To restore the backup, run the RestoreBackup.ps1 script located outside this fol
     $warningFileContent | Set-Content -Path $warningFilePath
 }
 
-function CompressFiles {
+# Function to compress a folder into a .zip file
+function Compress-Folder {
     param (
-        [string]$SourcePath,
-        [string]$BackupPath
+        [string]$FolderPath,
+        [string]$ZipFilePath
     )
 
-    $zipFilePath = Join-Path -Path $BackupPath -ChildPath "Backup_$(Get-Date -Format 'yyyyMMdd_HHmmss').zip"
-    Add-Type -AssemblyName "System.IO.Compression.FileSystem"
-    [System.IO.Compression.ZipFile]::CreateFromDirectory($SourcePath, $zipFilePath)
-    Write-Host "Files compressed to: $zipFilePath" -ForegroundColor Green
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($FolderPath, $ZipFilePath)
+}
+
+# Function to check if a file matches the filter criteria
+function MatchesFilter {
+    param (
+        [string]$FilePath
+    )
+    $extension = [System.IO.Path]::GetExtension($FilePath)
+    return $global:filterFileTypes -contains $extension
+}
+
+# Function to encrypt a folder using Windows built-in file encryption
+function EncryptedFolder {
+    param (
+        [string]$FolderPath
+    )
+    try {
+        Write-Host "Encrypting folder: $FolderPath" -ForegroundColor Cyan
+        & cipher /E /A $FolderPath
+        Write-Host "Folder encrypted successfully: $FolderPath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to encrypt folder: $_" -ForegroundColor Red
+    }
 }
 
 # Main menu logic   
@@ -1009,7 +1042,6 @@ do {
                 $encryptionEnabled = Read-Host "Enable encryption? (yes/no)"
                 if ($encryptionEnabled -eq "yes") {
                 $global:encryptionEnabled = $true
-                $global:encryptionPassword = Read-Host "Enter encryption password" -AsSecureString
                 Write-Host "Encryption enabled." -ForegroundColor Green
                 } else {
                 $global:encryptionEnabled = $false
@@ -1026,11 +1058,16 @@ do {
             }
             5 {
                 # Filtering
-                $fileTypes = Read-Host "Enter file types to backup (e.g., .txt,.docx,.pdf)"
-                $daysToBackup = Read-Host "Enter the number of days to backup"
-                $global:fileTypes = $fileTypes.Split(',')
-                $global:daysToBackup = [int]$daysToBackup
-                Write-Host "Filtering set for file types: $fileTypes and days: $daysToBackup" -ForegroundColor Green
+                $filteringEnabled = Read-Host "Enable filtering? (yes/no)"
+                if ($filteringEnabled -eq "yes") {
+                    $global:filteringEnabled = $true
+                    $fileTypes = Read-Host "Enter file types to backup (e.g., .txt,.docx,.pdf)"
+                    $global:filterFileTypes = $fileTypes.Split(',')
+                    Write-Host "Filtering enabled." -ForegroundColor Green
+                } else {
+                    $global:filteringEnabled = $false
+                    Write-Host "Filtering disabled." -ForegroundColor Yellow
+                }
                 PauseForUser
             }
             6 {
