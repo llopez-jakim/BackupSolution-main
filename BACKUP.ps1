@@ -46,8 +46,14 @@ function PerformFileBackup {
     # Hide the backup folder
     Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
 
-    # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
+    # Ensure log directory exists
+    $logDirectory = "C:\Sync-Secure-Logs"
+    if (-not (Test-Path $logDirectory)) {
+        New-Item -ItemType Directory -Path $logDirectory -Force
+    }
+
+    # Update the log file path to be in the log directory
+    $BackupLogFile = Join-Path -Path $logDirectory -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
     $LastBackupTime = $null
 
     # Create restore trigger script and warning file
@@ -192,8 +198,14 @@ function PerformDiskBackup {
     # Hide the backup folder
     Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
 
-    # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
+    # Ensure log directory exists
+    $logDirectory = "C:\Sync-Secure-Logs"
+    if (-not (Test-Path $logDirectory)) {
+        New-Item -ItemType Directory -Path $logDirectory -Force
+    }
+
+    # Update the log file path to be in the log directory
+    $BackupLogFile = Join-Path -Path $logDirectory -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
     $LastBackupTime = $null
 
     # Create restore trigger script and warning file
@@ -861,6 +873,36 @@ function EncryptedFolder {
     }
 }
 
+# Function to view logs
+function ViewLogs {
+    param (
+        [string]$LogDirectory = "C:\Sync-Secure-Logs"
+    )
+
+    if (-not (Test-Path $LogDirectory)) {
+        Write-Host "Log directory does not exist: $LogDirectory" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    $logFiles = Get-ChildItem -Path $LogDirectory -Filter *.json
+    if ($logFiles.Count -eq 0) {
+        Write-Host "No log files found in: $LogDirectory" -ForegroundColor Yellow
+        PauseForUser
+        return
+    }
+
+    Write-Host "Available log files:" -ForegroundColor Cyan
+    $logFiles | ForEach-Object { Write-Host $_.FullName }
+
+    foreach ($logFile in $logFiles) {
+        Write-Host "Reading log file: $($logFile.FullName)" -ForegroundColor Cyan
+        $logContent = Get-Content $logFile.FullName
+        Write-Host $logContent
+    }
+    PauseForUser
+}
+
 # Main menu logic   
 Test-Administrator
 do {
@@ -1083,8 +1125,7 @@ do {
 
         4 {
             # View Logs logic
-            Write-Host "View Logs functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            ViewLogs
         } # end of view logs
 
         5 {
