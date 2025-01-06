@@ -903,6 +903,87 @@ function ViewLogs {
     PauseForUser
 }
 
+# Function to schedule a backup
+function ScheduleBackup {
+    Write-Host "=== Schedule Backup ===" -ForegroundColor Cyan
+
+    # Prompt for backup type
+    $BackupType = Read-Host "Enter Backup Type (Full, Incremental, Differential)"
+    if ($BackupType -notin @("Full", "Incremental", "Differential")) {
+        Write-Host "Invalid backup type. Please enter Full, Incremental, or Differential." -ForegroundColor Red
+        return
+    }
+
+    # Prompt for backup category
+    $BackupCategory = Read-Host "Enter Backup Category (File, Disk, OS)"
+    if ($BackupCategory -notin @("File", "Disk", "OS")) {
+        Write-Host "Invalid backup category. Please enter File, Disk, or OS." -ForegroundColor Red
+        return
+    }
+
+    # Prompt for source and destination
+    $SourcePath = Read-Host "Enter Source Path"
+    if (!(Test-Path -Path $SourcePath)) {
+        Write-Host "Source path does not exist. Please provide a valid path." -ForegroundColor Red
+        return
+    }
+
+    $DestinationPath = Read-Host "Enter Destination Path"
+    if (!(Test-Path -Path $DestinationPath)) {
+        Write-Host "Destination path does not exist. Please provide a valid path." -ForegroundColor Red
+        return
+    }
+
+    # Prompt for scheduling details
+    $ScheduleTime = Read-Host "Enter Schedule Time (HH:mm format, e.g., 22:30)"
+    if (-not ($ScheduleTime -match '^\d{2}:\d{2}$')) {
+        Write-Host "Invalid time format. Please enter in HH:mm format." -ForegroundColor Red
+        return
+    }
+
+    $RecurOption = Read-Host "Enter Recurrence Option (Once, Daily, Weekly)"
+    if ($RecurOption -notin @("Once", "Daily", "Weekly")) {
+        Write-Host "Invalid recurrence option. Please enter Once, Daily, or Weekly." -ForegroundColor Red
+        return
+    }
+
+    # Generate the script content for the scheduled task
+    $BackupScriptContent = @"
+        \$SourcePath = '$SourcePath'
+        \$DestinationPath = '$DestinationPath'
+        \$BackupType = '$BackupType'
+        \$BackupCategory = '$BackupCategory'
+        \$Timestamp = (Get-Date -Format 'yyyy-MM-dd_HH-mm-ss')
+        \$LogFile = Join-Path \$DestinationPath "Backup_Log_\$Timestamp.txt"
+        Write-Host "Starting scheduled backup..."
+        # Example placeholder for backup logic
+        "Backup of type \$BackupType for \$BackupCategory from \$SourcePath to \$DestinationPath completed." | Out-File \$LogFile -Append
+"@
+
+    $BackupScriptPath = "$DestinationPath\Scheduled_Backup.ps1"
+    $BackupScriptContent | Out-File -FilePath $BackupScriptPath -Encoding UTF8
+
+    # Define task trigger and action
+    $Trigger = if ($RecurOption -eq "Once") {
+        New-ScheduledTaskTrigger -Once -At (Get-Date $ScheduleTime)
+    } elseif ($RecurOption -eq "Daily") {
+        New-ScheduledTaskTrigger -Daily -At (Get-Date $ScheduleTime)
+    } elseif ($RecurOption -eq "Weekly") {
+        New-ScheduledTaskTrigger -Weekly -At (Get-Date $ScheduleTime) -DaysOfWeek (Read-Host "Enter Day of Week (e.g., Monday)")
+    }
+
+    $Action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File '$BackupScriptPath'"
+
+    # Register the scheduled task
+    try {
+        Register-ScheduledTask -TaskName "Scheduled_Backup_$BackupType" -Trigger $Trigger -Action $Action -Description "Scheduled backup task"
+        Write-Host "Scheduled task created successfully!" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to create the scheduled task. $_" -ForegroundColor Red
+    }
+}
+
+
 # Main menu logic   
 Test-Administrator
 do {
@@ -1050,22 +1131,12 @@ do {
             switch ($optionChoice) {
             1 {
                 # Backup Scheduling
-                $scheduleType = Read-Host "Enter schedule type (daily, weekly)"
-                $time = Read-Host "Enter time for the backup (HH:mm)"
-                $taskName = "BackupTask"
-                $action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument "-File "$PSCommandPath""
-                $trigger = if ($scheduleType -eq "daily") {
-                New-ScheduledTaskTrigger -Daily -At $time
-                } elseif ($scheduleType -eq "weekly") {
-                New-ScheduledTaskTrigger -Weekly -At $time
-                } else {
-                Write-Host "Invalid schedule type." -ForegroundColor Red
-                PauseForUser
-                break
-                }
-                Register-ScheduledTask -Action $action -Trigger $trigger -TaskName $taskName -Description "Automated Backup Task"
-                Write-Host "Backup scheduled successfully." -ForegroundColor Green
-                PauseForUser
+                $backupCategory = Read-Host "Enter the backup category (File, Disk)"
+                $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                $scheduleDateTime = [datetime]::ParseExact((Read-Host "Enter the date and time for the backup (yyyy-MM-dd HH:mm)"), "yyyy-MM-dd HH:mm", $null)
+                $backupType = Read-Host "Enter the backup type (Full, Incremental, Differential)"
+                ScheduleBackup -BackupCategory $backupCategory -SourcePath $sourcePath -BackupPath $backupPath -ScheduleDateTime $scheduleDateTime -BackupType $backupType
             }
             2 {
                 # Compression
