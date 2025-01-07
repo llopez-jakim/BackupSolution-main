@@ -1213,3 +1213,10 @@ do {
     }
 
 } while ($choice -ne 5)
+
+# Ensure no code runs when the script is imported
+if ($MyInvocation.MyCommand.Path -eq $PSCommandPath) {
+    # Place any executable code here that should only run when BACKUP.ps1 is executed directly
+    # For example:
+    # PerformFileBackup -BackupType "Full" -SourcePath "C:\Source" -BackupPath "C:\Backup"
+}
