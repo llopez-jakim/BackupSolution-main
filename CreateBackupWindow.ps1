@@ -3,7 +3,7 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 
 # Import the backup functions from the main script
-. "C:\POWERSHELL\BackupSolution-main\BACKUP.ps1"
+. "C:\BACKUP.ps1"
 
 # Define the XAML structure for the Create Backup window
 $xamlCreateBackup = @"
