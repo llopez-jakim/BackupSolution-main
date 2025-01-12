@@ -1,3 +1,5 @@
+# MAIN WINDOW (CREATE BACKUP, RESTORE BACKUP, VIEW LOGS)
+
 # File Backup Function
 function PerformFileBackup {
     param (
@@ -38,15 +40,35 @@ function PerformFileBackup {
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
-    # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
+    # Create a backup folder
+    $BackupFolderName = "$BackupType-Backup-$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
+    $BackupFolderPath = Join-Path -Path $BackupPath -ChildPath $BackupFolderName
+    New-Item -ItemType Directory -Path $BackupFolderPath -Force
+
+    # Hide the backup folder
+    Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
+
+    # Ensure log directory exists
+    $logDirectory = "C:\Sync-Secure-Logs"
+    if (-not (Test-Path $logDirectory)) {
+        New-Item -ItemType Directory -Path $logDirectory -Force
+    }
+
+    # Update the log file paths to be in the backup path and log directory
+    $BackupLogFileInBackupPath = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
+    $BackupLogFileInLogDirectory = Join-Path -Path $logDirectory -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
     $LastBackupTime = $null
 
+    Write-Host "Backup log file in backup path: $BackupLogFileInBackupPath" -ForegroundColor Cyan
+    Write-Host "Backup log file in log directory: $BackupLogFileInLogDirectory" -ForegroundColor Cyan
+
+    AddWarningFile -BackupFolder $BackupFolderPath
+
     # Load the last backup time based on the log file
-    if (Test-Path $BackupLogFile) {
-        $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+    if (Test-Path $BackupLogFileInLogDirectory) {
+        $BackupLog = Get-Content $BackupLogFileInLogDirectory | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
         PauseForUser
     }
 
@@ -99,11 +121,16 @@ function PerformFileBackup {
         }
     }
 
+    # Apply filtering if enabled
+    if ($global:filteringEnabled) {
+        $ItemsToBackup = $ItemsToBackup | Where-Object { $_.PSIsContainer -or (MatchesFilter -FilePath $_.FullName) }
+    }
+
     # Perform the backup
     $ItemsBackedUp = @()
     foreach ($Item in $ItemsToBackup) {
         $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
-        $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+        $Destination = Join-Path -Path $BackupFolderPath -ChildPath $RelativePath
 
         if ($Item.PSIsContainer) {
             if (-not (Test-Path $Destination)) {
@@ -129,9 +156,25 @@ function PerformFileBackup {
         "BackupType"     = $BackupType
         "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
         "ItemsBackedUp"  = $ItemsBackedUp
+        "BackupFolderName" = $BackupFolderName
     }
 
-    $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
+    try {
+        $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFileInBackupPath
+        Write-Host "Log file created in backup path: $BackupLogFileInBackupPath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to create log file in backup path: $_" -ForegroundColor Red
+    }
+
+    try {
+        $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFileInLogDirectory
+        Write-Host "Log file created in log directory: $BackupLogFileInLogDirectory" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to create log file in log directory: $_" -ForegroundColor Red
+    }
+
+    # Generate the restore script
+    GenerateRestoreScript -BackupPath $BackupPath
 
     Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
     PauseForUser
@@ -166,40 +209,77 @@ function PerformDiskBackup {
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
-    # Normalize the source and backup paths
-    $SourcePath = $SourcePath.TrimEnd("\") + "\"
-    $BackupPath = $BackupPath.TrimEnd("\") + "\"
+    # Create a backup folder
+    $BackupFolderName = "$BackupType-Backup-$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
+    $BackupFolderPath = Join-Path -Path $BackupPath -ChildPath $BackupFolderName
+    New-Item -ItemType Directory -Path $BackupFolderPath -Force
 
-    # Prevent backup if SourcePath and BackupPath are the same
-    if ($SourcePath -ieq $BackupPath) {
-        Write-Host "SourcePath and BackupPath cannot be the same. Please choose a different backup location." -ForegroundColor Red
-        PauseForUser
-        return
+    # Hide the backup folder
+    Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
+
+    # Ensure log directory exists
+    $logDirectory = "C:\Sync-Secure-Logs"
+    if (-not (Test-Path $logDirectory)) {
+        New-Item -ItemType Directory -Path $logDirectory -Force
     }
 
-    # Determine the log file path based on the backup type
-    $BackupLogFile = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log.json"
+    # Update the log file paths to be in the backup path and log directory
+    $BackupLogFileInBackupPath = Join-Path -Path $BackupPath -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
+    $BackupLogFileInLogDirectory = Join-Path -Path $logDirectory -ChildPath "$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
     $LastBackupTime = $null
 
+    Write-Host "Backup log file in backup path: $BackupLogFileInBackupPath" -ForegroundColor Cyan
+    Write-Host "Backup log file in log directory: $BackupLogFileInLogDirectory" -ForegroundColor Cyan
+
+    AddWarningFile -BackupFolder $BackupFolderPath
+
     # Load the last backup time based on the log file
-    if (Test-Path $BackupLogFile) {
-        $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+    if (Test-Path $BackupLogFileInLogDirectory) {
+        $BackupLog = Get-Content $BackupLogFileInLogDirectory | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFile)" -ForegroundColor Yellow
+        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
         PauseForUser
     }
 
     # Determine files and folders to back up
+    $ItemsToBackup = @()
+    $excludedFolders = @('System Volume Information', '$RECYCLE.BIN')
     if ($BackupType -eq "Full") {
         Write-Host "Performing a Full backup..." -ForegroundColor Green
         PauseForUser
-        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+        try {
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
+                -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                -not ($excludedFolders -contains $_.Name) -and
+                -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+            }
+        } catch {
+            Write-Host "Error accessing some files or folders: $_" -ForegroundColor Yellow
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                -not ($excludedFolders -contains $_.Name) -and
+                -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+            }
+        }
     } elseif ($BackupType -eq "Incremental") {
         if ($LastBackupTime) {
             Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+            try {
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
+                    ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime) -and
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            } catch {
+                Write-Host "Error accessing some files or folders: $_" -ForegroundColor Yellow
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                    ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime) -and
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -213,14 +293,40 @@ function PerformDiskBackup {
         } else {
             Write-Host "No previous Incremental backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+            try {
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            } catch {
+                Write-Host "Error accessing some files or folders: $_" -ForegroundColor Yellow
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            }
         }
     } elseif ($BackupType -eq "Differential") {
         if ($LastBackupTime) {
             Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+            try {
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
+                    ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime) -and
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            } catch {
+                Write-Host "Error accessing some files or folders: $_" -ForegroundColor Yellow
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                    ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime) -and
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -234,15 +340,33 @@ function PerformDiskBackup {
         } else {
             Write-Host "No previous Differential backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
+            try {
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            } catch {
+                Write-Host "Error accessing some files or folders: $_" -ForegroundColor Yellow
+                $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction SilentlyContinue | Where-Object {
+                    -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
+                    -not ($excludedFolders -contains $_.Name) -and
+                    -not ($_.FullName -match 'System Volume Information|RECYCLE.BIN')
+                }
+            }
         }
+    }
+
+    # Apply filtering if enabled
+    if ($global:filteringEnabled) {
+        $ItemsToBackup = $ItemsToBackup | Where-Object { $_.PSIsContainer -or (MatchesFilter -FilePath $_.FullName) }
     }
 
     # Perform the backup
     $ItemsBackedUp = @()
     foreach ($Item in $ItemsToBackup) {
         $RelativePath = $Item.FullName.Substring($SourcePath.Length).TrimStart("\")
-        $Destination = Join-Path -Path $BackupPath -ChildPath $RelativePath
+        $Destination = Join-Path -Path $BackupFolderPath -ChildPath $RelativePath
 
         if ($Item.PSIsContainer) {
             if (-not (Test-Path $Destination)) {
@@ -268,9 +392,25 @@ function PerformDiskBackup {
         "BackupType"     = $BackupType
         "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
         "ItemsBackedUp"  = $ItemsBackedUp
+        "BackupFolderName" = $BackupFolderName
     }
 
-    $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFile
+    try {
+        $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFileInBackupPath
+        Write-Host "Log file created in backup path: $BackupLogFileInBackupPath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to create log file in backup path: $_" -ForegroundColor Red
+    }
+
+    try {
+        $NewBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $BackupLogFileInLogDirectory
+        Write-Host "Log file created in log directory: $BackupLogFileInLogDirectory" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to create log file in log directory: $_" -ForegroundColor Red
+    }
+
+    # Generate the restore script
+    GenerateRestoreScript -BackupPath $BackupPath
 
     Write-Host "$BackupType Backup completed successfully." -ForegroundColor Green
     PauseForUser
@@ -334,23 +474,384 @@ function CreateSystemImage {
     PauseForUser
 }
 
-function PauseForUser {
-    Read-Host "Press Enter to continue..."
+# Restore Backup Function
+function RestoreBackup {
+    param (
+        [string]$BackupLogFile,  # Path to the backup log file
+        [string]$RestorePath     # Destination path for restoring files
+    )
+
+    # Validate input paths
+    if ([string]::IsNullOrWhiteSpace($BackupLogFile) -or [string]::IsNullOrWhiteSpace($RestorePath)) {
+        Write-Host "Both backup log file and restore paths must be specified." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure backup log file exists
+    if (-not (Test-Path $BackupLogFile -PathType Leaf)) {
+        Write-Host "Backup log file does not exist: $BackupLogFile" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path $RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        PauseForUser
+        New-Item -ItemType Directory -Path $RestorePath -Force
+    }
+
+    # Load the backup log file
+    Write-Host "Loading backup log file: $BackupLogFile" -ForegroundColor Cyan
+    $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+    $BackupFolder = Split-Path -Path $BackupLogFile -Parent
+
+    # Read the backup folder name from the log file
+    $BackupFolderName = $BackupLog.BackupFolderName
+    if (-not $BackupFolderName) {
+        Write-Host "Backup folder name not found in log file: $BackupLogFile" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    $BackupFolderPath = Join-Path -Path $BackupFolder -ChildPath $BackupFolderName
+
+    # Ensure the backup folder exists
+    if (-not (Test-Path $BackupFolderPath -PathType Container)) {
+        Write-Host "Backup folder does not exist: $BackupFolderPath" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    # Temporarily remove the hidden attribute from the backup folder
+    if (Test-Path $BackupFolderPath) {
+        try {
+            $backupFolderAttributes = (Get-Item -Path $BackupFolderPath -ErrorAction SilentlyContinue).Attributes
+            if ($backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+                Write-Host "Removing hidden attribute from backup folder: $BackupFolderPath" -ForegroundColor Cyan
+                Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ($backupFolderAttributes -bxor [System.IO.FileAttributes]::Hidden)
+            }
+        } catch {
+            Write-Host "Failed to access or modify attributes of the backup folder: $_" -ForegroundColor Red
+            PauseForUser
+            return
+        }
+    }
+
+    # Restore the files and folders
+    try {
+        foreach ($Item in $BackupLog.ItemsBackedUp) {
+            $Source = Join-Path -Path $BackupFolderPath -ChildPath $Item
+            $Destination = Join-Path -Path $RestorePath -ChildPath $Item
+
+            Write-Host "Restoring: $Source to $Destination" -ForegroundColor Cyan
+
+            # Ensure the destination directory exists
+            $DestinationDir = Split-Path -Path $Destination -Parent
+            if (-not (Test-Path $DestinationDir)) {
+                New-Item -ItemType Directory -Path $DestinationDir -Force
+            }
+
+            if (Test-Path $Source -PathType Container) {
+                Copy-Item -Path $Source -Destination $Destination -Recurse -Force
+            } elseif (Test-Path $Source -PathType Leaf) {
+                Copy-Item -Path $Source -Destination $Destination -Force
+            } else {
+                Write-Host "Warning: Source path does not exist: $Source" -ForegroundColor Yellow
+            }
+        }
+        Write-Host "Backup restored successfully to: $RestorePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to restore backup: $_" -ForegroundColor Red
+    }
+
+    # Compress the restored folder if compression is enabled
+    if ($global:compressionEnabled) {
+        $ZipFilePath = "$RestorePath.zip"
+        Write-Host "Compressing restored files to: $ZipFilePath" -ForegroundColor Cyan
+        Compress-Folder -FolderPath $RestorePath -ZipFilePath $ZipFilePath
+        Remove-Item -Path $RestorePath -Recurse -Force
+        Write-Host "Compression completed successfully." -ForegroundColor Green
+    }
+
+    # Encrypt the restored folder if encryption is enabled
+    if ($global:encryptionEnabled) {
+        Write-Host "Encrypting restored folder: $RestorePath" -ForegroundColor Cyan
+        EncryptedFolder -FolderPath $RestorePath
+    }
+
+    # Reapply the hidden attribute to the backup folder if it was originally hidden
+    if ($backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+        Write-Host "Reapplying hidden attribute to backup folder: $BackupFolderPath" -ForegroundColor Cyan
+        try {
+            Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ($backupFolderAttributes -bor [System.IO.FileAttributes]::Hidden)
+        } catch {
+            Write-Host "Failed to reapply hidden attribute: $_" -ForegroundColor Red
+        }
+    }
+
+    PauseForUser
 }
 
-# Function to check if the script is running as an administrator
+# Function to view logs
+function ViewLogs {
+    param (
+        [string]$LogDirectory = "C:\Sync-Secure-Logs"
+    )
+
+    if (-not (Test-Path $LogDirectory)) {
+        Write-Host "Log directory does not exist: $LogDirectory" -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
+    $logFiles = Get-ChildItem -Path $LogDirectory -Filter *.json
+    if ($logFiles.Count -eq 0) {
+        Write-Host "No log files found in: $LogDirectory" -ForegroundColor Yellow
+        PauseForUser
+        return
+    }
+
+    Write-Host "Available log files:" -ForegroundColor Cyan
+    $logFiles | ForEach-Object { Write-Host $_.FullName }
+
+    foreach ($logFile in $logFiles) {
+        Write-Host "Reading log file: $($logFile.FullName)" -ForegroundColor Cyan
+        $logContent = Get-Content $logFile.FullName
+        Write-Host $logContent
+    }
+    PauseForUser
+}
+
+
+# ------------------------------------------------------------------------
+
+
+
+# OPTIONS MENU WINDOW:
+
+# 1.) Function to compress a folder into a .zip file
+function Compress-Folder {
+    param (
+        [string]$FolderPath,
+        [string]$ZipFilePath
+    )
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($FolderPath, $ZipFilePath)
+}
+
+# 2.) Function to check if a file matches the filter criteria
+function MatchesFilter {
+    param (
+        [string]$FilePath
+    )
+    $extension = [System.IO.Path]::GetExtension($FilePath)
+    return $global:filterFileTypes -contains $extension
+}
+
+# 3.) Function to encrypt a folder using Windows built-in file encryption
+function EncryptedFolder {
+    param (
+        [string]$FolderPath
+    )
+    try {
+        Write-Host "Encrypting folder: $FolderPath" -ForegroundColor Cyan
+        & cipher /E /A $FolderPath
+        Write-Host "Folder encrypted successfully: $FolderPath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to encrypt folder: $_" -ForegroundColor Red
+    }
+}
+
+# 4.) Backup Scheduling
+
+# 5.) File Aging
+
+
+
+# ------------------------------------------------------------------------
+
+
+
+# ADDITIONAL FEATURES:
+
+# 1.) Function to generate a restore script
+function GenerateRestoreScript {
+    param (
+        [string]$BackupPath  # Path to the backup directory
+    )
+
+    # Find the most recent log file in the backup directory
+    $BackupLogFile = Get-ChildItem -Path $BackupPath -Filter "*_Backup_Log_*.json" | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+
+    if (-not $BackupLogFile) {
+        Write-Host "No backup log file found in the backup directory: $BackupPath" -ForegroundColor Red
+        return
+    }
+
+    # Extract the backup type from the log file name
+    $BackupType = (Split-Path -Leaf $BackupLogFile.Name).Split('_')[0]
+
+    # Generate a unique restore script name based on the backup type and timestamp
+    $RestoreScriptName = "$BackupType-RestoreBackup_$((Get-Date).ToString('yyyyMMdd_HHmmss')).ps1"
+    $RestoreScriptPath = Join-Path -Path $BackupPath -ChildPath $RestoreScriptName
+
+    $restoreScriptContent = @"
+param (
+    [string]`$RestorePath
+)
+
+if (-not `$RestorePath) {
+    `$RestorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
+}
+
+function RestoreBackup {
+    param (
+        [string]`$BackupLogFile = "$($BackupLogFile.FullName)", # Path to the backup log file
+        [string]`$RestorePath     # Destination path for restoring files
+    )
+
+    Write-Host "Starting restore process..." -ForegroundColor Cyan
+
+    # Validate input paths
+    if ([string]::IsNullOrWhiteSpace(`$RestorePath)) {
+        Write-Host "Restore path must be specified." -ForegroundColor Red
+        return
+    }
+
+    # Ensure backup log file exists
+    if (-not (Test-Path `$BackupLogFile -PathType Leaf)) {
+        Write-Host "Backup log file does not exist: `$BackupLogFile" -ForegroundColor Red
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path `$RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path `$RestorePath -Force
+    }
+
+    # Load the backup log file
+    Write-Host "Loading backup log file: `$BackupLogFile" -ForegroundColor Cyan
+    `$BackupLog = Get-Content `$BackupLogFile | ConvertFrom-Json
+    `$BackupFolder = Split-Path -Path `$BackupLogFile -Parent
+
+    # Read the backup folder name from the log file
+    `$BackupFolderName = `$BackupLog.BackupFolderName
+    if (-not `$BackupFolderName) {
+        Write-Host "Backup folder name not found in log file: `$BackupLogFile" -ForegroundColor Red
+        return
+    }
+
+    `$BackupFolderPath = Join-Path -Path `$BackupFolder -ChildPath `$BackupFolderName
+
+    # Ensure the backup folder exists
+    if (-not (Test-Path `$BackupFolderPath -PathType Container)) {
+        Write-Host "Backup folder does not exist: `$BackupFolderPath" -ForegroundColor Red
+        return
+    }
+
+    # Temporarily remove the hidden attribute from the backup folder
+    if (Test-Path `$BackupFolderPath) {
+        try {
+            `$backupFolderAttributes = (Get-Item -Path `$BackupFolderPath -ErrorAction SilentlyContinue).Attributes
+            if (`$backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+                Write-Host "Removing hidden attribute from backup folder: `$BackupFolderPath" -ForegroundColor Cyan
+                Set-ItemProperty -Path `$BackupFolderPath -Name Attributes -Value (`$backupFolderAttributes -bxor [System.IO.FileAttributes]::Hidden)
+            }
+        } catch {
+            Write-Host "Failed to access or modify attributes of the backup folder: `$_" -ForegroundColor Red
+            return
+        }
+    }
+
+    # Restore the files and folders
+    try {
+        foreach (`$Item in `$BackupLog.ItemsBackedUp) {
+            `$Source = Join-Path -Path `$BackupFolderPath -ChildPath `$Item
+            `$Destination = Join-Path -Path `$RestorePath -ChildPath `$Item
+
+            Write-Host "Restoring: `$Source to `$Destination" -ForegroundColor Cyan
+
+            # Ensure the destination directory exists
+            `$DestinationDir = Split-Path -Path `$Destination -Parent
+            if (-not (Test-Path `$DestinationDir)) {
+                New-Item -ItemType Directory -Path `$DestinationDir -Force
+            }
+
+            if (Test-Path `$Source -PathType Container) {
+                Copy-Item -Path `$Source -Destination `$Destination -Recurse -Force
+            } elseif (Test-Path `$Source -PathType Leaf) {
+                Copy-Item -Path `$Source -Destination `$Destination -Force
+            } else {
+                Write-Host "Warning: Source path does not exist: `$Source" -ForegroundColor Yellow
+            }
+        }
+        Write-Host "Backup restored successfully to: `$RestorePath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to restore backup: `$_" -ForegroundColor Red
+    }
+
+    # Reapply the hidden attribute to the backup folder if it was originally hidden
+    if (`$backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+        Write-Host "Reapplying hidden attribute to backup folder: `$BackupFolderPath" -ForegroundColor Cyan
+        try {
+            Set-ItemProperty -Path `$BackupFolderPath -Name Attributes -Value (`$backupFolderAttributes -bor [System.IO.FileAttributes]::Hidden)
+        } catch {
+            Write-Host "Failed to reapply hidden attribute: `$_" -ForegroundColor Red
+        }
+    }
+}
+
+# Call the RestoreBackup function
+RestoreBackup -RestorePath `$RestorePath
+"@
+
+    $restoreScriptContent | Set-Content -Path $RestoreScriptPath
+}
+
+# 2.) Function to add a warning file to the backup folder
+function AddWarningFile {
+    param (
+        [string]$BackupFolder  # Path to the backup folder
+    )
+
+    $warningFilePath = Join-Path -Path $BackupFolder -ChildPath "WARNING.txt"
+    $warningFileContent = @"
+This folder contains backup files and should not be accessed directly.
+To restore the backup, run the RestoreBackup.ps1 script located outside this folder.
+"@
+
+    $warningFileContent | Set-Content -Path $warningFilePath
+}
+
+# 3.1) Function to check if the script is running as an administrator
 function Test-Administrator {
     $currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
     return $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
-# Relaunch the script with elevated privileges if not running as administrator
+# 3.2) Relaunch the script with elevated privileges if not running as administrator
 if (-not (Test-Administrator)) {
     Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
     exit
 }
 
-# Function to display the main menu
+# 4.) Click to continue
+function PauseForUser {
+    Read-Host "Press Enter to continue..."
+}
+
+
+
+# ------------------------------------------------------------------------
+
+
+
+# CONSOLE-TEXT BASE LOGICAL CODE:   
+
 function ShowMainMenu {
     Clear-Host
     Write-Host "----------------------------------------"
@@ -397,244 +898,7 @@ function ShowOSBackupMenu {
     return (Read-Host "Enter your choice")
 }
 
-<<<<<<< HEAD
-#----------------------------------------User Management Features (Options/Settings) - JC dec 23 --------------------------------------------------------
-
-# Function to display the main menu
-function Show-MainMenu {
-    Write-Host "1. Option 1"
-    Write-Host "2. Option 2"
-    Write-Host "3. Backup Management"
-    Write-Host "4. Exit"
-}
-
-# Function to handle Backup Management
-function Backup-Management {
-    Write-Host "Backup Management Menu"
-    Write-Host "1. Backup Scheduling"
-    Write-Host "2. Compression"
-    Write-Host "3. Encryption"
-    Write-Host "4. File Age Management"
-    Write-Host "5. File Filtering"
-    Write-Host "6. Return to Main Menu"
-
-    $choice = Read-Host "Enter your choice"
-    switch ($choice) {
-        "1" {
-            Write-Host "Do you want to enable or disable backup scheduling?"
-            $action = Read-Host "Enter 'enable' to enable or 'disable' to disable"
-
-            if ($action -eq "enable") {
-                Write-Host "Backup Scheduling"
-                $schedule = Read-Host "Enter schedule (daily, weekly)"
-                Write-Host "Schedule set to $schedule"
-
-            # Define the backup script path
-            $backupScriptPath = "C:\POWERSHELL\BackupSolution-main\BackupScript.ps1"
-
-            # Create a scheduled task trigger based on the user input
-            if ($schedule -eq "daily") {
-                $trigger = New-ScheduledTaskTrigger -Daily -At 2am
-            } elseif ($schedule -eq "weekly") {
-                $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 2am
-            } else {
-                Write-Host "Invalid schedule. Please enter 'daily' or 'weekly'."
-            return
-            }
-
-            # Create the action to run the backup script
-            $action = New-ScheduledTaskAction -Execute "powershell.exe" -Argument "-File "$backupScriptPath""
-
-            # Register the scheduled task
-            Register-ScheduledTask -Action $action -Trigger $trigger -TaskName "BackupTask" -Description "Automated backup task" -User "SYSTEM" -RunLevel Highest
-
-            Write-Host "Scheduled backup task created successfully."
-            } elseif ($action -eq "disable") {
-                Unregister-ScheduledTask -TaskName "BackupTask" -Confirm:$false
-                Write-Host "Scheduled backup task disabled successfully."
-            } else {
-                Write-Host "Invalid action. Please enter 'enable' or 'disable'."
-            }
-            }
-        "2" {
-            Write-Host "Compression Management"
-            $compression = Read-Host "Enable compression? (yes/no)"
-            if ($compression -eq "yes") {
-            Write-Host "Compression enabled"
-        
-            # Define the source and destination paths
-            $sourcePath = "C:\POWERSHELL\BackupSolution-main\BackupFolder"
-            $destinationPath = "C:\POWERSHELL\BackupSolution-main\BackupFolder.zip"
-        
-            # Compress the backup folder
-            Compress-Archive -Path $sourcePath -DestinationPath $destinationPath -Force
-        
-            Write-Host "Backup folder compressed successfully to $destinationPath"
-            } else {
-                Write-Host "Compression disabled"
-            }
-        }
-        "3" {
-            Write-Host "Encryption Management"
-            $action = Read-Host "Do you want to enable or disable encryption? (enable/disable)"
-
-            if ($action -eq "enable") {
-            $password = Read-Host "Enter password for encryption" -AsSecureString
-            Write-Host "Encryption enabled with password"
-
-            # Define the source and destination paths
-            $sourcePath = "C:\POWERSHELL\BackupSolution-main\BackupFolder"
-            $destinationPath = "C:\POWERSHELL\BackupSolution-main\BackupFolderEncrypted.zip"
-
-            # Compress and encrypt the backup folder
-            Compress-Archive -Path $sourcePath -DestinationPath $destinationPath -Force
-
-            # Encrypt the compressed file
-            $encryptedFile = "$destinationPath.encrypted"
-            $passwordBytes = [System.Runtime.InteropServices.Marshal]::SecureStringToBSTR($password)
-            $passwordString = [System.Runtime.InteropServices.Marshal]::PtrToStringBSTR($passwordBytes)
-            $passwordKey = ConvertTo-SecureString -String $passwordString -AsPlainText -Force
-
-            $aes = New-Object System.Security.Cryptography.AesManaged
-            $aes.Key = [System.Text.Encoding]::UTF8.GetBytes($passwordKey)
-            $aes.IV = New-Object byte[] 16
-            $aes.Mode = [System.Security.Cryptography.CipherMode]::CBC
-
-            $encryptor = $aes.CreateEncryptor()
-            $inputFile = [System.IO.File]::OpenRead($destinationPath)
-            $outputFile = [System.IO.File]::OpenWrite($encryptedFile)
-
-            $cryptoStream = New-Object System.Security.Cryptography.CryptoStream($outputFile, $encryptor, [System.Security.Cryptography.CryptoStreamMode]::Write)
-            $inputFile.CopyTo($cryptoStream)
-            $cryptoStream.Close()
-            $inputFile.Close()
-            $outputFile.Close()
-
-            Remove-Item -Path $destinationPath -Force
-            Write-Host "Backup folder encrypted successfully to $encryptedFile"
-            } elseif ($action -eq "disable") {
-            Write-Host "Encryption disabled"
-            } else {
-            Write-Host "Invalid action. Please enter 'enable' or 'disable'."
-            }
-        }
-        "4" {
-            Write-Host "File Age Management"
-            $action = Read-Host "Do you want to enable or disable file age management? (enable/disable)"
-            
-            if ($action -eq "enable") {
-            $fileAge = Read-Host "Enter the age limit for files to delete (in days)"
-            Write-Host "Deleting files older than $fileAge days"
-
-            # Define the path where files need to be managed
-            $path = Read-Host "Enter the path to manage files (e.g., C:\MyFiles)"
-            
-            # Get the current date
-            $currentDate = Get-Date
-
-            # Get all files older than the specified age
-            $filesToDelete = Get-ChildItem -Path $path -Recurse | Where-Object {
-                ($currentDate - $_.LastWriteTime).Days -gt $fileAge
-            }
-
-            # Delete the files
-            foreach ($file in $filesToDelete) {
-                try {
-                Remove-Item -Path $file.FullName -Force
-                Write-Host "Deleted file: $($file.FullName)" -ForegroundColor Green
-                } catch {
-                Write-Host "Failed to delete file: $($file.FullName). Error: $_" -ForegroundColor Red
-                }
-            }
-
-            Write-Host "File age management completed. Deleted $($filesToDelete.Count) files." -ForegroundColor Green
-            } elseif ($action -eq "disable") {
-            Write-Host "File age management disabled."
-            } else {
-            Write-Host "Invalid action. Please enter 'enable' or 'disable'."
-            }
-        }
-        "5" {
-            Write-Host "File Filtering"
-            $action = Read-Host "Do you want to enable or disable file filtering? (enable/disable)"
-            
-            if ($action -eq "enable") {
-            $fileTypes = Read-Host "Enter file types to backup (e.g., .txt, .docx, .pdf)"
-            $backupDays = Read-Host "Enter days for backup"
-            Write-Host "Filtering files of types $fileTypes modified in the last $backupDays days"
-
-            # Define the source and destination paths
-            $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
-            $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
-            
-            # Ensure backup directory exists
-            if (-not (Test-Path $backupPath)) {
-                Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
-                New-Item -ItemType Directory -Path $backupPath -Force
-            }
-
-            # Get the current date
-            $currentDate = Get-Date
-
-            # Get all files of specified types modified in the last specified days
-            $fileTypesArray = $fileTypes -split ",\s*"
-            $itemsToBackup = Get-ChildItem -Path $sourcePath -Recurse -Force | Where-Object {
-                ($fileTypesArray -contains $_.Extension) -and (($currentDate - $_.LastWriteTime).Days -le $backupDays)
-            }
-
-            # Perform the backup
-            $itemsBackedUp = @()
-            foreach ($item in $itemsToBackup) {
-                $relativePath = $item.FullName.Substring($sourcePath.Length).TrimStart("\")
-                $destination = Join-Path -Path $backupPath -ChildPath $relativePath
-
-                if ($item.PSIsContainer) {
-                if (-not (Test-Path $destination)) {
-                    New-Item -ItemType Directory -Path $destination -Force
-                    Write-Host "Created folder: $relativePath" -ForegroundColor Cyan
-                }
-                } else {
-                try {
-                    Copy-Item -Path $item.FullName -Destination $destination -Force
-                    Write-Host "Successfully backed up file: $($item.Name)" -ForegroundColor Green
-                    $itemsBackedUp += $relativePath
-                } catch {
-                    Write-Host "Failed to back up $($item.Name): $_" -ForegroundColor Red
-                }
-                }
-            }
-
-            # Update the log file for the file filtering backup
-            $backupLogFile = Join-Path -Path $backupPath -ChildPath "File_Filtering_Backup_Log.json"
-            $newBackupLog = @{
-                "BackupType"     = "File Filtering"
-                "LastBackupTime" = (Get-Date).ToString("yyyy-MM-dd HH:mm:ss")
-                "ItemsBackedUp"  = $itemsBackedUp
-            }
-
-            $newBackupLog | ConvertTo-Json -Depth 3 | Set-Content -Path $backupLogFile
-
-            Write-Host "File Filtering Backup completed successfully." -ForegroundColor Green
-            } elseif ($action -eq "disable") {
-            Write-Host "File filtering disabled."
-            } else {
-            Write-Host "Invalid action. Please enter 'enable' or 'disable'."
-            }
-        }
-        "6" {
-            Write-Host "Returning to Main Menu"
-        }
-        default {
-            Write-Host "Invalid choice, please try again."
-        }
-    }
-}
-
-# Main menu logic
-=======
-# Main menu logic   
 Test-Administrator
->>>>>>> origin/jakim
 do {
     ShowMainMenu
     $choice = Read-Host "Enter your choice"
@@ -754,47 +1018,98 @@ do {
 
         2 {
             # Restore logic
-
+            Clear-Host
+            Write-Host "----------------------------------------"
+            Write-Host "-- Restore Backup --" -ForegroundColor Cyan
+            Write-Host "----------------------------------------"
+            $BackupLogFile = Read-Host "Enter the path to the backup log file (e.g., D:\Backups\Full_Backup_Log.json)"
+            $RestorePath = Read-Host "Enter the restore path (e.g., C:\RestoredFiles)"
+            RestoreBackup -BackupLogFile $BackupLogFile -RestorePath $RestorePath
         } # end of restore 
 
         3 {
             # Options logic
-<<<<<<< HEAD
-            while ($true) {
-                Show-MainMenu
-                $mainChoice = Read-Host "Enter your choice"
-                switch ($mainChoice) {
-                    "1" {
-                        Write-Host "You selected Option 1"
-                        # Add functionality for Option 1
-                    }
-                    "2" {
-                        Write-Host "You selected Option 2"
-                        # Add functionality for Option 2
-                    }
-                    "3" {
-                        Backup-Management
-                    }
-                    "4" {
-                        Write-Host "Returning to Main Menu."
-                        break
-                    }
-                    default {
-                        Write-Host "Invalid choice, please try again."
-                    }
-                }
+            Clear-Host
+            Write-Host "----------------------------------------"
+            Write-Host "-- Options Menu --" -ForegroundColor Cyan
+            Write-Host "1. Backup Scheduling"
+            Write-Host "2. Compression"
+            Write-Host "3. Encryption"
+            Write-Host "4. File Age"
+            Write-Host "5. Filtering"
+            Write-Host "6. Return to Main Menu"
+            Write-Host "----------------------------------------"
+            $optionChoice = Read-Host "Enter your choice"
+
+            switch ($optionChoice) {
+            1 {
+                # Backup Scheduling
+                $backupCategory = Read-Host "Enter the backup category (File, Disk)"
+                $sourcePath = Read-Host "Enter the source path (e.g., C:\MyFiles)"
+                $backupPath = Read-Host "Enter the backup path (e.g., D:\Backups)"
+                $scheduleDateTime = [datetime]::ParseExact((Read-Host "Enter the date and time for the backup (yyyy-MM-dd HH:mm)"), "yyyy-MM-dd HH:mm", $null)
+                $backupType = Read-Host "Enter the backup type (Full, Incremental, Differential)"
+                ScheduleBackup -BackupCategory $backupCategory -SourcePath $sourcePath -BackupPath $backupPath -ScheduleDateTime $scheduleDateTime -BackupType $backupType
             }
-        }
-=======
-            Write-Host "Options functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            2 {
+                # Compression
+                $compressionEnabled = Read-Host "Enable compression? (yes/no)"
+                if ($compressionEnabled -eq "yes") {
+                $global:compressionEnabled = $true
+                Write-Host "Compression enabled." -ForegroundColor Green
+                } else {
+                $global:compressionEnabled = $false
+                Write-Host "Compression disabled." -ForegroundColor Yellow
+                }
+                PauseForUser
+            }
+            3 {
+                # Encryption
+                $encryptionEnabled = Read-Host "Enable encryption? (yes/no)"
+                if ($encryptionEnabled -eq "yes") {
+                $global:encryptionEnabled = $true
+                Write-Host "Encryption enabled." -ForegroundColor Green
+                } else {
+                $global:encryptionEnabled = $false
+                Write-Host "Encryption disabled." -ForegroundColor Yellow
+                }
+                PauseForUser
+            }
+            4 {
+                # File Age
+                $fileAge = Read-Host "Enter the file age in days to delete"
+                $global:fileAge = [int]$fileAge
+                Write-Host "Files older than $fileAge days will be deleted." -ForegroundColor Green
+                PauseForUser
+            }
+            5 {
+                # Filtering
+                $filteringEnabled = Read-Host "Enable filtering? (yes/no)"
+                if ($filteringEnabled -eq "yes") {
+                    $global:filteringEnabled = $true
+                    $fileTypes = Read-Host "Enter file types to backup (e.g., .txt,.docx,.pdf)"
+                    $global:filterFileTypes = $fileTypes.Split(',')
+                    Write-Host "Filtering enabled." -ForegroundColor Green
+                } else {
+                    $global:filteringEnabled = $false
+                    Write-Host "Filtering disabled." -ForegroundColor Yellow
+                }
+                PauseForUser
+            }
+            6 {
+                # Return to Main Menu
+                break
+            }
+            default {
+                Write-Host "Invalid choice. Please select a valid option." -ForegroundColor Red
+                PauseForUser
+            }
+            }
         } # end of options 
->>>>>>> origin/jakim
 
         4 {
             # View Logs logic
-            Write-Host "View Logs functionality is not yet implemented." -ForegroundColor Yellow
-            PauseForUser
+            ViewLogs
         } # end of view logs
 
         5 {
@@ -811,3 +1126,10 @@ do {
     }
 
 } while ($choice -ne 5)
+
+# Ensure no code runs when the script is imported
+if ($MyInvocation.MyCommand.Path -eq $PSCommandPath) {
+    # Place any executable code here that should only run when BACKUP.ps1 is executed directly
+    # For example:
+    # PerformFileBackup -BackupType "Full" -SourcePath "C:\Source" -BackupPath "C:\Backup"
+}
