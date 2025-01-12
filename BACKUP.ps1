@@ -92,6 +92,12 @@ function PerformFileBackup {
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.PSIsContainer -or $_.LastWriteTime -gt $LastBackupTime)
             }
+            
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+            }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
                 Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
@@ -107,7 +113,13 @@ function PerformFileBackup {
             Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+                ($_.PSIsContainer -or $_.LastWriteTime -gt $LastFullBackupTime)
+            }
+
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -202,6 +214,17 @@ function PerformDiskBackup {
         return
     }
 
+    # Normalize the source and backup paths
+    $SourcePath = $SourcePath.TrimEnd("\") + "\"
+    $BackupPath = $BackupPath.TrimEnd("\") + "\"
+
+    # Prevent backup if SourcePath and BackupPath are the same
+    if ($SourcePath -ieq $BackupPath) {
+        Write-Host "SourcePath and BackupPath cannot be the same. Please choose a different backup location." -ForegroundColor Red
+        PauseForUser
+        return
+    }
+
     # Ensure backup directory exists
     if (-not (Test-Path $BackupPath)) {
         Write-Host "Backup path does not exist. Creating directory..." -ForegroundColor Yellow
@@ -209,63 +232,63 @@ function PerformDiskBackup {
         New-Item -ItemType Directory -Path $BackupPath -Force
     }
 
-    # Create a backup folder
-    $BackupFolderName = "Disk-$BackupType-Backup-$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
-    $BackupFolderPath = Join-Path -Path $BackupPath -ChildPath $BackupFolderName
-    New-Item -ItemType Directory -Path $BackupFolderPath -Force
-
-    # Hide the backup folder
-    Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
-
     # Ensure log directory exists
     $logDirectory = "C:\Sync-Secure-Logs"
     if (-not (Test-Path $logDirectory)) {
         New-Item -ItemType Directory -Path $logDirectory -Force
     }
 
+    # Load the last full backup time based on the log file
+    $BackupLogFiles = Get-ChildItem -Path $logDirectory -Filter "Disk_Full_Backup_Log_*.json" | Sort-Object LastWriteTime -Descending
+    if ($BackupLogFiles.Count -gt 0) {
+        $BackupLogFileInLogDirectory = $BackupLogFiles[0].FullName
+        $BackupLog = Get-Content $BackupLogFileInLogDirectory | ConvertFrom-Json
+        $LastBackupTime = [datetime]$BackupLog.LastBackupTime
+        Write-Host "Last Full backup was on: $LastFullBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
+        PauseForUser
+    } else {
+        Write-Host "No previous Full backup log found. Performing a Full Backup." -ForegroundColor Yellow
+        $BackupType = "Full"
+        PauseForUser
+    }
+
+    # Create a backup folder
+    $BackupFolderName = "Disk-$BackupType-Backup-$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
+    if ($BackupType -eq "Full") {
+        $BackupFolderName = "Disk-Full-Backup-$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
+    }
+    $BackupFolderPath = Join-Path -Path $BackupPath -ChildPath $BackupFolderName
+    New-Item -ItemType Directory -Path $BackupFolderPath -Force
+
+    # Hide the backup folder
+    Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ([System.IO.FileAttributes]::Hidden)
+
     # Update the log file paths to be in the backup path and log directory
     $BackupLogFileInBackupPath = Join-Path -Path $BackupPath -ChildPath "Disk_$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
     $BackupLogFileInLogDirectory = Join-Path -Path $logDirectory -ChildPath "Disk_$($BackupType)_Backup_Log_$((Get-Date).ToString('yyyyMMdd_HHmmss')).json"
-    $LastBackupTime = $null
 
     Write-Host "Backup log file in backup path: $BackupLogFileInBackupPath" -ForegroundColor Cyan
     Write-Host "Backup log file in log directory: $BackupLogFileInLogDirectory" -ForegroundColor Cyan
 
     AddWarningFile -BackupFolder $BackupFolderPath
 
-    # Load the last backup time based on the log file
-    $BackupLogFiles = Get-ChildItem -Path $logDirectory -Filter "Disk_$($BackupType)_Backup_Log_*.json" | Sort-Object LastWriteTime -Descending
-    if ($BackupLogFiles.Count -gt 0) {
-        $BackupLogFileInLogDirectory = $BackupLogFiles[0].FullName
-        $BackupLog = Get-Content $BackupLogFileInLogDirectory | ConvertFrom-Json
-        $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last $BackupType backup was on: $LastBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
-        PauseForUser
-    } else {
-        Write-Host "No previous $BackupType backup log found. Defaulting to Full Backup." -ForegroundColor Yellow
-        $BackupType = "Full"
-        PauseForUser
-    }
-
-    # Define the list of folders to exclude
-    $excludedFolders = @("System Volume Information", "$RECYCLE.BIN")
-
     # Determine files and folders to back up
     if ($BackupType -eq "Full") {
         Write-Host "Performing a Full backup..." -ForegroundColor Green
         PauseForUser
-        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
-            -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
-            -not ($excludedFolders -contains $_.Name)
-        }
+        $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force
     } elseif ($BackupType -eq "Incremental") {
         if ($LastBackupTime) {
             Write-Host "Performing an Incremental backup based on last backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime) -and
-                -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
-                -not ($excludedFolders -contains $_.Name)
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
+                ($_.PSIsContainer -or $_.LastWriteTime -gt $LastBackupTime)
+            }
+            
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -278,18 +301,17 @@ function PerformDiskBackup {
             }
         }
     } elseif ($BackupType -eq "Differential") {
-        # Load the last full backup time
-        $FullBackupLogFiles = Get-ChildItem -Path $logDirectory -Filter "Disk_Full_Backup_Log_*.json" | Sort-Object LastWriteTime -Descending
-        if ($FullBackupLogFiles.Count -gt 0) {
-            $FullBackupLogFileInLogDirectory = $FullBackupLogFiles[0].FullName
-            $FullBackupLog = Get-Content $FullBackupLogFileInLogDirectory | ConvertFrom-Json
-            $LastFullBackupTime = [datetime]$FullBackupLog.LastBackupTime
-            Write-Host "Performing a Differential backup based on last Full backup time: $LastFullBackupTime" -ForegroundColor Green
+        if ($LastBackupTime) {
+            Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
-            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force -ErrorAction Stop | Where-Object {
-                ($_.CreationTime -gt $LastFullBackupTime) -or ($_.LastWriteTime -gt $LastFullBackupTime) -and
-                -not ($_.Attributes -band [System.IO.FileAttributes]::System -or $_.Attributes -band [System.IO.FileAttributes]::Hidden) -and
-                -not ($excludedFolders -contains $_.Name)
+            $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
+                ($_.PSIsContainer -or $_.LastWriteTime -gt $LastFullBackupTime)
+            }
+
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -300,7 +322,7 @@ function PerformDiskBackup {
                 Write-Host "$($ItemsToBackup.Count) files or folders need to be backed up." -ForegroundColor Green
                 PauseForUser
             }
-        } 
+        }
     }
 
     # Apply filtering if enabled

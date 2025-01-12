@@ -1,4 +1,3 @@
-# File Backup Function
 function PerformFileBackup {
     param (
         [string]$BackupType = "Full",  # Default to "Full" backup type
@@ -90,6 +89,12 @@ function PerformFileBackup {
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
                 ($_.PSIsContainer -or $_.LastWriteTime -gt $LastBackupTime)
             }
+            
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+            }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
                 Write-Host "No files or folders modified or created since the last Incremental backup. Skipping backup." -ForegroundColor Cyan
@@ -105,7 +110,13 @@ function PerformFileBackup {
             Write-Host "Performing a Differential backup based on last Full backup time: $LastBackupTime" -ForegroundColor Green
             PauseForUser
             $ItemsToBackup = Get-ChildItem -Path $SourcePath -Recurse -Force | Where-Object {
-                ($_.CreationTime -gt $LastBackupTime) -or ($_.LastWriteTime -gt $LastBackupTime)
+                ($_.PSIsContainer -or $_.LastWriteTime -gt $LastFullBackupTime)
+            }
+
+            # Ensure all files within modified directories are included
+            $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
+            foreach ($dir in $ModifiedDirectories) {
+                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
