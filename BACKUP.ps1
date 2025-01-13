@@ -244,7 +244,7 @@ function PerformDiskBackup {
         $BackupLogFileInLogDirectory = $BackupLogFiles[0].FullName
         $BackupLog = Get-Content $BackupLogFileInLogDirectory | ConvertFrom-Json
         $LastBackupTime = [datetime]$BackupLog.LastBackupTime
-        Write-Host "Last Full backup was on: $LastFullBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
+        Write-Host "Last Full backup was on: $LastBackupTime (Log file: $BackupLogFileInLogDirectory)" -ForegroundColor Yellow
         PauseForUser
     } else {
         Write-Host "No previous Full backup log found. Performing a Full Backup." -ForegroundColor Yellow
