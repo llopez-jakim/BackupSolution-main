@@ -96,7 +96,7 @@ function PerformFileBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -119,7 +119,7 @@ function PerformFileBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -288,7 +288,7 @@ function PerformDiskBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -311,7 +311,7 @@ function PerformDiskBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                  $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -569,15 +569,19 @@ function ScheduleBackup {
 # 5.) File Aging
 function ScheduleFileAging {
     param (
-        [string]$LogDirectory,
+        [string]$LogFilePath,
         [datetime]$ScheduleDateTime
     )
 
+    if (-not (Test-Path $LogFilePath -PathType Leaf)) {
+        Write-Host "Log file not found: $LogFilePath" -ForegroundColor Red
+        return
+    }
+
     $taskName = "FileAging_$((Get-Date).ToString('yyyyMMdd_HHmmss'))"
-    $logFile = "C:\Sync-Secure-Logs\FileAging_$((Get-Date).ToString('yyyyMMdd_HHmmss')).log"
     $scriptPath = "F:\ONEDRIVE FOLDER\OneDrive\Documents\OS-TIME\BackupSolution-main\FILE-DISK.ps1"  # Update this path to your actual file aging script path
 
-    $action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" -LogDirectory `"$LogDirectory`" -LogFile `"$logFile`""
+    $action = New-ScheduledTaskAction -Execute "PowerShell.exe" -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$scriptPath`" -LogFilePath `"$LogFilePath`""
     $trigger = New-ScheduledTaskTrigger -Once -At $ScheduleDateTime
     Register-ScheduledTask -Action $action -Trigger $trigger -TaskName $taskName -Description "Scheduled file aging"
     Write-Host "File aging scheduled successfully." -ForegroundColor Green
@@ -811,7 +815,7 @@ function ShowOptionsMenu {
 function ShowMainMenu {
     Clear-Host
     Write-Host "----------------------------------------"
-    Write-Host "-- Advanced Backup Solution --" -ForegroundColor Cyan
+    Write-Host "      --      Sync Secure     --" -ForegroundColor Cyan
     Write-Host "1. Create Backup"
     Write-Host "2. Restore Backup"
     Write-Host "3. Options"
@@ -1000,10 +1004,9 @@ do {
                     }
                     4 {
                         # File Aging
-                        $LogDirectory = Read-Host "Enter the log directory path (e.g., C:\Sync-Secure-Logs)"
-                        $fileAge = [int](Read-Host "Enter the file age in days to delete")
+                        $LogFilePath = Read-Host "Enter the full path to the log file (e.g., C:\Sync-Secure-Logs\File_Full_Backup_Log_20231010_123456.json)"
                         $ScheduleDateTime = [datetime]::ParseExact((Read-Host "Enter the date and time for file aging (yyyy-MM-dd HH:mm)"), "yyyy-MM-dd HH:mm", $null)
-                        ScheduleFileAging -LogDirectory $LogDirectory -ScheduleDateTime $ScheduleDateTime
+                        ScheduleFileAging -LogFilePath $LogFilePath -ScheduleDateTime $ScheduleDateTime
                     }
                     2 {
                         # Compression

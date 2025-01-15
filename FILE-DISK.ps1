@@ -4,7 +4,7 @@ param (
     [string]$SourcePath,
     [string]$BackupPath,
     [string]$LogFile,
-    [string]$LogDirectory
+    [string]$LogFilePath
 )
 
 # ADDITIONAL FEATURES:
@@ -571,13 +571,54 @@ function DeleteOldBackups {
     }
 }
 
+# Function to delete old backups based on selected log file
+function DeleteBackupByLogFile {
+    param (
+        [string]$LogFilePath
+    )
+
+    try {
+        $backupLogContent = Get-Content $LogFilePath | ConvertFrom-Json
+        $backupFolderPath = Join-Path -Path (Split-Path -Path $LogFilePath -Parent) -ChildPath $backupLogContent.BackupFolderName
+
+        if (Test-Path $backupFolderPath) {
+            Remove-Item -Path $backupFolderPath -Recurse -Force
+            Write-Host "Deleted backup folder: $backupFolderPath" -ForegroundColor Green
+        }
+
+        # Locate and delete the restore script
+        $restoreScriptName = "*-RestoreBackup_*.ps1"
+        $restoreScriptPath = Join-Path -Path (Split-Path -Path $LogFilePath -Parent) -ChildPath $restoreScriptName
+        $restoreScript = Get-ChildItem -Path $restoreScriptPath -ErrorAction SilentlyContinue
+
+        if ($restoreScript) {
+            Remove-Item -Path $restoreScript.FullName -Force
+            Write-Host "Deleted restore script: $($restoreScript.FullName)" -ForegroundColor Green
+        }
+
+        # Delete the log file from the source path
+        Remove-Item -Path $LogFilePath -Force
+        Write-Host "Deleted log file from source path: $LogFilePath" -ForegroundColor Green
+
+        # Delete the log file from the log directory
+        $logDirectory = "C:\Sync-Secure-Logs"
+        $logFileInLogDirectory = Join-Path -Path $logDirectory -ChildPath (Split-Path -Leaf $LogFilePath)
+        if (Test-Path $logFileInLogDirectory) {
+            Remove-Item -Path $logFileInLogDirectory -Force
+            Write-Host "Deleted log file from log directory: $logFileInLogDirectory" -ForegroundColor Green
+        }
+    } catch {
+        Write-Host "Failed to delete backup or log file: $LogFilePath" -ForegroundColor Red
+    }
+}
+
 # Main logic to determine which backup function to call
 if ($BackupCategory -eq "File") {
     PerformFileBackup -BackupType $BackupType -SourcePath $SourcePath -BackupPath $BackupPath
 } elseif ($BackupCategory -eq "Disk") {
     PerformDiskBackup -BackupType $BackupType -SourcePath $SourcePath -BackupPath $BackupPath
-} elseif ($LogDirectory) {
-    DeleteOldBackups -LogDirectory $LogDirectory -FileAge 30  # Example file age, adjust as needed
+} elseif ($LogFilePath) {
+    DeleteBackupByLogFile -LogFilePath $LogFilePath
 } else {
     Write-Host "Invalid BackupCategory specified. Please use 'File' or 'Disk'." -ForegroundColor Red
 }
