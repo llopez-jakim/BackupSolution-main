@@ -4,14 +4,14 @@ Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
 # Import the backup functions from the main script
-. "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
+."C:\Users\raque\OneDrive\Documents\syncsecure\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
 
 # Define the XAML structure for the Create Backup windows
 $xamlFileBackup = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Create Backup" Height="300" Width="400" Background="Lavender" ResizeMode="NoResize"
-        Icon="C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\LogoIcon.ico">
+        Icon="C:\Users\raque\OneDrive\Documents\syncsecure\BackupSolution-main\LogoIcon.ico">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>

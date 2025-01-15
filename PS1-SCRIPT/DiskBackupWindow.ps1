@@ -3,23 +3,27 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+
 # Import the backup functions from the main script
-. "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
+. "C:\Users\raque\OneDrive\Documents\syncsecure\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
+
 
 # Define the XAML structure for the Create Backup window
 $xamlDiskBackup = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Create Backup" Height="300" Width="400" Background="Lavender" ResizeMode="NoResize"
-        Icon="C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\LogoIcon.ico">
+        Icon="C:\Users\raque\OneDrive\Documents\syncsecure\BackupSolution-main\LogoIcon.ico">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
+
         <!-- Header -->
         <TextBlock Text="Create Backup" FontSize="24" FontWeight="Bold" Foreground="Purple" HorizontalAlignment="Center" Margin="10"/>
+
 
         <!-- Main Content -->
         <StackPanel Grid.Row="1" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="10">
@@ -32,21 +36,26 @@ $xamlDiskBackup = @"
 </Window>
 "@
 
+
 # Parse the XAML and load the Create Backup window
 try {
-    $xamlStringDiskBackup = [xml]$xamlDiskBackup
-    $readerDiskBackup = New-Object System.Xml.XmlNodeReader $xamlStringDiskBackup
-    $windowDiskBackup = [Windows.Markup.XamlReader]::Load($readerDiskBackup)
+    $windowDiskBackup = [Windows.Markup.XamlReader]::Parse($xamlDiskBackup)
 } catch {
-    Write-Host "Error: Unable to load the Create Backup GUI. Check XAML syntax or PowerShell version." -ForegroundColor Red
+    Write-Host "Error: Unable to parse the XAML string." -ForegroundColor Red
     exit
 }
 
+
 # Set the taskbar icon using NotifyIcon
-$iconPath = "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\LogoIcon.ico"
-$notifyIcon = New-Object System.Windows.Forms.NotifyIcon
-$notifyIcon.Icon = New-Object System.Drawing.Icon $iconPath
-$notifyIcon.Visible = $true
+$iconPath = "C:\Users\raque\OneDrive\Documents\syncsecure\BackupSolution-main\LogoIcon.ico"
+try {
+    $notifyIcon = New-Object System.Windows.Forms.NotifyIcon
+    $notifyIcon.Icon = New-Object System.Drawing.Icon $iconPath
+    $notifyIcon.Visible = $true
+} catch {
+    Write-Host "Error: Unable to set the taskbar icon. Verify the icon file path." -ForegroundColor Red
+}
+
 
 # Define button actions for the Create Backup window
 $btnFullBackup = $windowDiskBackup.FindName("btnFullBackup")
@@ -54,11 +63,13 @@ $btnIncrementalBackup = $windowDiskBackup.FindName("btnIncrementalBackup")
 $btnDifferentialBackup = $windowDiskBackup.FindName("btnDifferentialBackup")
 $btnBackDiskBackup = $windowDiskBackup.FindName("btnBack")
 
+
 # Exit if buttons are not found
 if (-not $btnFullBackup -or -not $btnIncrementalBackup -or -not $btnDifferentialBackup -or -not $btnBackDiskBackup) {
     Write-Host "Error: Could not find one or more buttons in the Create Backup GUI." -ForegroundColor Red
     exit
 }
+
 
 # Attach event handlers for the Create Backup window
 $btnFullBackup.Add_Click({
@@ -71,6 +82,7 @@ $btnFullBackup.Add_Click({
     }
 })
 
+
 $btnIncrementalBackup.Add_Click({
     $sourcePath = [System.Windows.Forms.FolderBrowserDialog]::new()
     $sourcePath.Description = "Select the Source Drive (e.g., 'C:')"
@@ -80,6 +92,7 @@ $btnIncrementalBackup.Add_Click({
         PerformDiskBackup -BackupType "Incremental" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath
     }
 })
+
 
 $btnDifferentialBackup.Add_Click({
     $sourcePath = [System.Windows.Forms.FolderBrowserDialog]::new()
@@ -91,9 +104,14 @@ $btnDifferentialBackup.Add_Click({
     }
 })
 
+
 $btnBackDiskBackup.Add_Click({
     $windowDiskBackup.Close()
 })
 
+
 # Show the Create Backup window
 $windowDiskBackup.ShowDialog() | Out-Null
+
+
+
