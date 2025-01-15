@@ -3,8 +3,25 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Ensure the base path exists
+if (-not (Test-Path $basePath)) {
+    New-Item -ItemType Directory -Path $basePath -Force
+}
+
+# Resolve the path to FILE-DISK.ps1
+$fileDiskPath = Join-Path -Path $basePath -ChildPath "FILE-DISK.ps1"
+
+# Debug: Print the resolved path
+Write-Host "Resolved path to FILE-DISK.ps1: $fileDiskPath"
+
+# Check if the file exists
+if (-not (Test-Path $fileDiskPath)) {
+    Write-Host "Error: FILE-DISK.ps1 not found at $fileDiskPath" -ForegroundColor Red
+    exit
+}
+
 # Import the backup functions from the main script
-. "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
+. $fileDiskPath
 
 # Define the XAML structure for the Create Backup window
 $xamlDiskBackup = @"
