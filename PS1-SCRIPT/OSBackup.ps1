@@ -1,5 +1,4 @@
 Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
 
 function Select-FolderDialog {
     $folderBrowser = New-Object System.Windows.Forms.FolderBrowserDialog
@@ -14,6 +13,14 @@ function Select-FolderDialog {
     }
 }
 
+function ShowMessageBox {
+    param (
+        [string]$message,
+        [string]$title = "Information"
+    )
+    [System.Windows.Forms.MessageBox]::Show($message, $title, [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+}
+
 function CreateSystemImage {
     param (
         [string]$BackupPath,         # Destination backup path (can include a folder)
@@ -24,6 +31,7 @@ function CreateSystemImage {
     # Validate the backup path
     if (-not $BackupPath -match '^[A-Z]:\\') {
         Write-Host "Invalid backup path. Specify a valid drive and folder (e.g., 'D:\Backups')." -ForegroundColor Red
+        
         return
     }
 
@@ -33,17 +41,20 @@ function CreateSystemImage {
     # Ensure the backup drive exists
     if (-not (Test-Path $DriveLetter)) {
         Write-Host "The drive specified in the backup path ($DriveLetter) does not exist. Ensure the drive is connected and formatted properly." -ForegroundColor Red
+        
         return
     }
 
     # Ensure the folder exists
     if (-not (Test-Path $BackupPath)) {
         Write-Host "Backup folder does not exist. Creating folder..." -ForegroundColor Yellow
+        
         try {
             New-Item -ItemType Directory -Path $BackupPath -Force
             Write-Host "Backup folder created at: $BackupPath" -ForegroundColor Green
         } catch {
             Write-Host "Failed to create backup folder: $_" -ForegroundColor Red
+            
             return
         }
     }
@@ -57,14 +68,26 @@ function CreateSystemImage {
 
     # Execute the wbadmin command
     Write-Host "Starting system image backup using wbadmin..." -ForegroundColor Green
+    
     try {
         Invoke-Expression $wbadminCommand
         Write-Host "System image backup completed successfully." -ForegroundColor Green
-        [System.Windows.Forms.MessageBox]::Show("System image backup completed successfully.", "Backup Status", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+        ShowMessageBox -message "System image backup completed successfully." -title "Backup Completed"
     } catch {
         Write-Host "An error occurred during the backup process: $_" -ForegroundColor Red
-        [System.Windows.Forms.MessageBox]::Show("An error occurred during the backup process: $_", "Backup Status", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
     }
+    
+}
+
+function Test-Administrator {
+    $currentUser = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    return $currentUser.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+}
+
+# Relaunch the script with elevated privileges if not running as administrator
+if (-not (Test-Administrator)) {
+    Start-Process powershell -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"" -Verb RunAs
+    exit
 }
 
 # Main script execution

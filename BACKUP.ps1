@@ -80,6 +80,9 @@ function PerformFileBackup {
 
     AddWarningFile -BackupFolder $BackupFolderPath
 
+    # Initialize the ItemsToBackup variable as an array
+    $ItemsToBackup = @()
+
     # Determine files and folders to back up
     if ($BackupType -eq "Full") {
         Write-Host "Performing a Full backup..." -ForegroundColor Green
@@ -96,7 +99,7 @@ function PerformFileBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -119,7 +122,7 @@ function PerformFileBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -272,6 +275,9 @@ function PerformDiskBackup {
 
     AddWarningFile -BackupFolder $BackupFolderPath
 
+    # Initialize the ItemsToBackup variable as an array
+    $ItemsToBackup = @()
+
     # Determine files and folders to back up
     if ($BackupType -eq "Full") {
         Write-Host "Performing a Full backup..." -ForegroundColor Green
@@ -288,7 +294,7 @@ function PerformDiskBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {
@@ -311,7 +317,7 @@ function PerformDiskBackup {
             # Ensure all files within modified directories are included
             $ModifiedDirectories = $ItemsToBackup | Where-Object { $_.PSIsContainer }
             foreach ($dir in $ModifiedDirectories) {
-                $ItemsToBackup += Get-ChildItem -Path $dir.FullName -Recurse -Force
+                $ItemsToBackup += @(Get-ChildItem -Path $dir.FullName -Recurse -Force)
             }
 
             if (-not $ItemsToBackup -or $ItemsToBackup.Count -eq 0) {

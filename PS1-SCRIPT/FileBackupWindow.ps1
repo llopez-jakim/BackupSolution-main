@@ -3,11 +3,13 @@ Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -AssemblyName System.Drawing
 
+# Define the base path
+$basePath = "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\PS1-SCRIPT\FILE-DISK.ps1"
+
 # Ensure the base path exists
 if (-not (Test-Path $basePath)) {
     New-Item -ItemType Directory -Path $basePath -Force
 }
-
 # Resolve the path to FILE-DISK.ps1
 $fileDiskPath = Join-Path -Path $basePath -ChildPath "FILE-DISK.ps1"
 
@@ -28,7 +30,7 @@ $xamlFileBackup = @"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Create Backup" Height="300" Width="400" Background="Lavender" ResizeMode="NoResize"
-        Icon="C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\LogoIcon.ico">
+        Icon="C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\NewLogoIcon.ico">
     <Grid>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -59,15 +61,6 @@ try {
     exit
 }
 
-# Set the taskbar icon
-$iconPath = "C:\Users\User\Documents\os files\OS-PROJECT\BackupSolution-main\LogoIcon.ico"
-$icon = [System.Drawing.Icon]::ExtractAssociatedIcon($iconPath)
-$windowCreateBackup.Icon = [System.Windows.Interop.Imaging]::CreateBitmapSourceFromHIcon(
-    $icon.Handle,
-    [System.Windows.Int32Rect]::Empty,
-    [System.Windows.Media.Imaging.BitmapSizeOptions]::FromEmptyOptions()
-)
-
 # Define button actions for the Create Backup window
 $btnFullBackup = $windowCreateBackup.FindName("btnFullBackup")
 $btnIncrementalBackup = $windowCreateBackup.FindName("btnIncrementalBackup")
@@ -87,7 +80,7 @@ $btnFullBackup.Add_Click({
     $backupPath = [System.Windows.Forms.FolderBrowserDialog]::new()
     $backupPath.Description = "Select a Backup Path"
     if ($sourcePath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and $backupPath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        PerformFileBackup -BackupType "Full" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath
+        PerformFileBackup -BackupType "Full" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath -Compression $Compression -Encryption $Encryption -Filtering $Filtering
     }
 })
 
@@ -97,7 +90,7 @@ $btnIncrementalBackup.Add_Click({
     $backupPath = [System.Windows.Forms.FolderBrowserDialog]::new()
     $backupPath.Description = "Select a Backup Path"
     if ($sourcePath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and $backupPath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath
+        PerformFileBackup -BackupType "Incremental" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath -Compression $Compression -Encryption $Encryption -Filtering $Filtering
     }
 })
 
@@ -107,7 +100,7 @@ $btnDifferentialBackup.Add_Click({
     $backupPath = [System.Windows.Forms.FolderBrowserDialog]::new()
     $backupPath.Description = "Select a Backup Path"
     if ($sourcePath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK -and $backupPath.ShowDialog() -eq [System.Windows.Forms.DialogResult]::OK) {
-        PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath
+        PerformFileBackup -BackupType "Differential" -SourcePath $sourcePath.SelectedPath -BackupPath $backupPath.SelectedPath -Compression $Compression -Encryption $Encryption -Filtering $Filtering
     }
 })
 

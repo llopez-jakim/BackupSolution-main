@@ -1,19 +1,12 @@
 param (
-    [string]$BackupCategory,
     [string]$BackupType,
     [string]$SourcePath,
     [string]$BackupPath,
-    [string]$LogFile
+    [string]$LogFile,
+    [bool]$Compression = $false,
+    [bool]$Encryption = $false,
+    [bool]$Filtering = $false
 )
-
-# Function to display a success dialog
-function Show-SuccessDialog {
-    param (
-        [string]$Message
-    )
-    Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show($Message, "Success", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
-}
 
 # File Backup Function
 function PerformFileBackup {
@@ -394,6 +387,171 @@ function PerformDiskBackup {
     
 }
 
+# Restore Backup Function
+function RestoreBackup {
+    param (
+        [string]$BackupLogFile,  # Path to the backup log file
+        [string]$RestorePath     # Destination path for restoring files
+    )
+
+    # Validate input paths
+    if ([string]::IsNullOrWhiteSpace($BackupLogFile) -or [string]::IsNullOrWhiteSpace($RestorePath)) {
+        Show-ErrorDialog -Message "Both backup log file and restore paths must be specified."
+        return
+    }
+
+    # Ensure backup log file exists
+    if (-not (Test-Path $BackupLogFile -PathType Leaf)) {
+        Show-ErrorDialog -Message "Backup log file does not exist: $BackupLogFile"
+        return
+    }
+
+    # Ensure restore directory exists
+    if (-not (Test-Path $RestorePath)) {
+        Write-Host "Restore path does not exist. Creating directory..." -ForegroundColor Yellow
+        New-Item -ItemType Directory -Path $RestorePath -Force
+    }
+
+    # Load the backup log file
+    Write-Host "Loading backup log file: $BackupLogFile" -ForegroundColor Cyan
+    $BackupLog = Get-Content $BackupLogFile | ConvertFrom-Json
+    $BackupFolder = Split-Path -Path $BackupLogFile -Parent
+
+    # Read the backup folder name from the log file
+    $BackupFolderName = $BackupLog.BackupFolderName
+    if (-not $BackupFolderName) {
+        Show-ErrorDialog -Message "Backup folder name not found in log file: $BackupLogFile"
+        return
+    }
+
+    $BackupFolderPath = Join-Path -Path $BackupFolder -ChildPath $BackupFolderName
+
+    # Ensure the backup folder exists
+    if (-not (Test-Path $BackupFolderPath -PathType Container)) {
+        Show-ErrorDialog -Message "Backup folder does not exist: $BackupFolderPath"
+        return
+    }
+
+    # Temporarily remove the hidden attribute from the backup folder
+    if (Test-Path $BackupFolderPath) {
+        try {
+            $backupFolderAttributes = (Get-Item -Path $BackupFolderPath -ErrorAction SilentlyContinue).Attributes
+            if ($backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+                Write-Host "Removing hidden attribute from backup folder: $BackupFolderPath" -ForegroundColor Cyan
+                Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ($backupFolderAttributes -bxor [System.IO.FileAttributes]::Hidden)
+            }
+        } catch {
+            Show-ErrorDialog -Message "Failed to access or modify attributes of the backup folder: $_"
+            return
+        }
+    }
+
+    # Restore the files and folders
+    try {
+        foreach ($Item in $BackupLog.ItemsBackedUp) {
+            $Source = Join-Path -Path $BackupFolderPath -ChildPath $Item
+            $Destination = Join-Path -Path $RestorePath -ChildPath $Item
+
+            Write-Host "Restoring: $Source to $Destination" -ForegroundColor Cyan
+
+            # Ensure the destination directory exists
+            $DestinationDir = Split-Path -Path $Destination -Parent
+            if (-not (Test-Path $DestinationDir)) {
+                New-Item -ItemType Directory -Path $DestinationDir -Force
+            }
+
+            if (Test-Path $Source -PathType Container) {
+                Copy-Item -Path $Source -Destination $Destination -Recurse -Force
+            } elseif (Test-Path $Source -PathType Leaf) {
+                Copy-Item -Path $Source -Destination $Destination -Force
+            } else {
+                Write-Host "Warning: Source path does not exist: $Source" -ForegroundColor Yellow
+            }
+        }
+        Write-Host "Backup restored successfully to: $RestorePath" -ForegroundColor Green
+        Show-SuccessDialog -Message "Backup restored successfully to: $RestorePath"
+    } catch {
+        Show-ErrorDialog -Message "Failed to restore backup: $_"
+    }
+
+    # Compress the restored folder if compression is enabled
+    if ($global:compressionEnabled) {
+        $ZipFilePath = "$RestorePath.zip"
+        Write-Host "Compressing restored files to: $ZipFilePath" -ForegroundColor Cyan
+        Compress-Folder -FolderPath $RestorePath -ZipFilePath $ZipFilePath
+        Remove-Item -Path $RestorePath -Recurse -Force
+        Write-Host "Compression completed successfully." -ForegroundColor Green
+    }
+
+    # Encrypt the restored folder if encryption is enabled
+    if ($global:encryptionEnabled) {
+        Write-Host "Encrypting restored folder: $RestorePath" -ForegroundColor Cyan
+        EncryptedFolder -FolderPath $RestorePath
+    }
+
+    # Reapply the hidden attribute to the backup folder if it was originally hidden
+    if ($backupFolderAttributes -band [System.IO.FileAttributes]::Hidden) {
+        Write-Host "Reapplying hidden attribute to backup folder: $BackupFolderPath" -ForegroundColor Cyan
+        try {
+            Set-ItemProperty -Path $BackupFolderPath -Name Attributes -Value ($backupFolderAttributes -bor [System.IO.FileAttributes]::Hidden)
+        } catch {
+            Show-ErrorDialog -Message "Failed to reapply hidden attribute: $_"
+        }
+    }
+}
+
+# Function to display a success dialog
+function Show-SuccessDialog {
+    param (
+        [string]$Message
+    )
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show($Message, "Success", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Information) | Out-Null
+}
+
+# Function to display an error dialog
+function Show-ErrorDialog {
+    param (
+        [string]$Message
+    )
+    Add-Type -AssemblyName PresentationFramework
+    [System.Windows.MessageBox]::Show($Message, "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
+}
+
+# Function to compress a folder into a .zip file
+function Compress-Folder {
+    param (
+        [string]$FolderPath,
+        [string]$ZipFilePath
+    )
+
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($FolderPath, $ZipFilePath)
+}
+
+# Function to check if a file matches the filter criteria
+function MatchesFilter {
+    param (
+        [string]$FilePath
+    )
+    $extension = [System.IO.Path]::GetExtension($FilePath)
+    return $global:filterFileTypes -contains $extension
+}
+
+# Function to encrypt a folder using Windows built-in file encryption
+function EncryptedFolder {
+    param (
+        [string]$FolderPath
+    )
+    try {
+        Write-Host "Encrypting folder: $FolderPath" -ForegroundColor Cyan
+        & cipher /E /A $FolderPath
+        Write-Host "Folder encrypted successfully: $FolderPath" -ForegroundColor Green
+    } catch {
+        Write-Host "Failed to encrypt folder: $_" -ForegroundColor Red
+    }
+}
+
 # Main logic to determine which backup function to call
 if ($BackupCategory -eq "File") {
     PerformFileBackup -BackupType $BackupType -SourcePath $SourcePath -BackupPath $BackupPath
@@ -409,11 +567,7 @@ if ($LogFile) {
     $logContent | Out-File -FilePath $LogFile -Append
 }
 
-
-
 # _____________________________________________________________
-
-
 
 # ADDTIONAL FEATURES:
 
@@ -578,13 +732,4 @@ To restore the backup, run the RestoreBackup.ps1 script located outside this fol
 "@
 
     $warningFileContent | Set-Content -Path $warningFilePath
-}
-
-# Function to display an error dialog
-function Show-ErrorDialog {
-    param (
-        [string]$Message
-    )
-    Add-Type -AssemblyName PresentationFramework
-    [System.Windows.MessageBox]::Show($Message, "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error) | Out-Null
 }

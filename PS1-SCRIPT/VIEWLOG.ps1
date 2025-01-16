@@ -49,14 +49,11 @@ $LogContentTextBox = $Window.FindName("LogContentTextBox")
 
 # Event Handlers
 $BrowseButton.Add_Click({
-    $FileDialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    if ($FileDialog.ShowDialog() -eq "OK") {
-        $FolderPathTextBox.Text = $FileDialog.SelectedPath
-    }
+    $FolderPathTextBox.Text = "C:\Sync-Secure-Logs"
 })
 
 $LoadLogsButton.Add_Click({
-    $FolderPath = $FolderPathTextBox.Text
+    $FolderPath = "C:\Sync-Secure-Logs"
     if (-not (Test-Path $FolderPath)) {
         [System.Windows.MessageBox]::Show("The specified folder does not exist. Please select a valid folder.", "Error", [System.Windows.MessageBoxButton]::OK, [System.Windows.MessageBoxImage]::Error)
         return
@@ -77,7 +74,7 @@ $LoadLogsButton.Add_Click({
 
 $LogFileListBox.Add_SelectionChanged({
     $SelectedFile = $LogFileListBox.SelectedItem
-    $FolderPath = $FolderPathTextBox.Text
+    $FolderPath = "C:\Sync-Secure-Logs"
 
     if ($SelectedFile -and (Test-Path (Join-Path $FolderPath $SelectedFile))) {
         $LogFilePath = Join-Path $FolderPath $SelectedFile
